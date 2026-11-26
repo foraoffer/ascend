@@ -3,36 +3,38 @@
 """
 登阶 · ASCEND —— 桌面启动器
 
-做三件事：
-1. 在 127.0.0.1 上起一个临时静态服务（这样浏览器才允许持久化 localStorage，
-   file:// 直接打开在部分浏览器里会丢档）。
-2. 优先用 pywebview 开一个无边框、可拖动、置顶的窗口（真正的桌面挂件感）。
-3. 没有 pywebview 就退而求其次，用 Edge / Chrome 的 --app 模式开一个无地址栏窗口。
+两种界面：
+  小卡片 widget.html   286×226，透明、无边框、置顶、可拖动，贴在桌面上当任务框
+  控制台 index.html    完整面板：主线/支线/每日、属性、契约、结算
+
+两者共用同一份 localStorage 存档，改哪边都能看到。
 
 用法：
-    python system.py              # 自动选择最佳方式
-    python system.py --browser    # 强制用浏览器窗口（调试时方便按 F12）
-    python system.py --normal     # 带边框的普通窗口，方便挪位置
+    python system.py              桌面卡片（默认）
+    python system.py --console    控制台（管理任务、签契约）
+    python system.py --both       两个一起开
 
-依赖：Python 3.8+，无需第三方库；可选 pip install pywebview 获得置顶无边框窗口。
+依赖：Python 3.8+；建议 pip install pywebview（透明无边框置顶窗口）。
+没有 pywebview 时退回 Edge/Chrome --app 窗口。
 """
+import json
 import os
 import socket
 import sys
 import threading
 import time
-import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-APP_FILE = "index.html"
-WIDTH, HEIGHT = 1180, 860
+WIDGET = (302, 263)          # 请求尺寸；pywebview 会扣掉 15×37 的边框，实际客户区约 286×226
+CONSOLE = (1200, 880)
+STATE_FILE = ROOT / ".window.json"
 
 
+# ---------------------------------------------------------------- 本地服务
 def pick_port(start=8712):
-    """找一个空闲端口，避免和别的服务撞车。"""
     for port in range(start, start + 60):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -45,7 +47,6 @@ def pick_port(start=8712):
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
-    """默认的 handler 每次请求都刷一行日志，太吵。"""
     def log_message(self, fmt, *args):
         pass
 
@@ -53,14 +54,209 @@ class QuietHandler(SimpleHTTPRequestHandler):
 def serve(port):
     handler = partial(QuietHandler, directory=str(ROOT))
     httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    t = threading.Thread(target=httpd.serve_forever, daemon=True)
-    t.start()
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 
 
+# ---------------------------------------------------------------- 位置记忆
+def load_pos():
+    try:
+        d = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        return int(d.get("x")), int(d.get("y"))
+    except Exception:
+        return None
+
+
+def save_pos(x, y):
+    try:
+        STATE_FILE.write_text(json.dumps({"x": x, "y": y}), encoding="utf-8")
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- JS <-> Python
+class Api:
+    """暴露给页面的原生能力：开控制台、拖动、调整大小。"""
+
+    def __init__(self, base_url):
+        self._base_url = base_url
+        self._widget = None
+        self._console = None
+        self._setup = None
+        self._last_save = 0.0
+
+    # ---- 设置纸：第一次打开就先填这张 ----
+    def open_setup(self):
+        import webview
+        if self._setup is not None:
+            try:
+                self._setup.restore()
+                self._setup.show()
+                return "focused"
+            except Exception:
+                self._setup = None
+        self._setup = webview.create_window(
+            "任务日志 · 设置", self._base_url + "setup.html",
+            width=580, height=760, min_size=(500, 600),
+            frameless=True, transparent=True, on_top=True,
+            background_color="#f3ecde", js_api=self,
+        )
+        try:
+            self._setup.events.shown += lambda *a: hide_from_taskbar("任务日志 · 设置")
+        except Exception:
+            pass
+        return "opened"
+
+    def finish_setup(self, saved=1):
+        """设置完成：关掉纸，让卡片立刻重画。"""
+        try:
+            if self._widget is not None:
+                self._widget.evaluate_js("try{reload();settle();writeS();}catch(e){}")
+        except Exception:
+            pass
+        try:
+            if self._console is not None:
+                self._console.evaluate_js("try{location.reload();}catch(e){}")
+        except Exception:
+            pass
+        try:
+            if self._setup is not None:
+                self._setup.destroy()
+                self._setup = None
+        except Exception:
+            pass
+        return "ok"
+
+    def move_setup(self, dx, dy):
+        w = self._setup
+        if w is None:
+            return None
+        try:
+            w.move(int(w.x) + int(dx), int(w.y) + int(dy))
+        except Exception:
+            pass
+        return None
+
+    def open_console(self):
+        import webview
+        if self._console is not None:
+            try:
+                self._console.restore()
+                self._console.show()
+                return "focused"
+            except Exception:
+                self._console = None
+        self._console = webview.create_window(
+            "登阶 · 控制台",
+            self._base_url + "index.html",
+            width=CONSOLE[0],
+            height=CONSOLE[1],
+            min_size=(900, 620),
+            background_color="#04070A",
+            js_api=self,
+        )
+        return "opened"
+
+    def open_widget(self):
+        if self._widget is not None:
+            try:
+                self._widget.show()
+                return "focused"
+            except Exception:
+                self._widget = None
+        self._widget = self._make_widget()
+        return "opened"
+
+    def close_console(self):
+        try:
+            if self._console is not None:
+                self._console.destroy()
+                self._console = None
+        except Exception:
+            pass
+        return "ok"
+
+    def move_by(self, dx, dy):
+        w = self._widget
+        if w is None:
+            return None
+        try:
+            nx, ny = int(w.x) + int(dx), int(w.y) + int(dy)
+            w.move(nx, ny)
+            now = time.time()
+            if now - self._last_save > 1.0:
+                self._last_save = now
+                save_pos(nx, ny)
+        except Exception:
+            pass
+        return None
+
+    def resize_widget(self, width, height):
+        try:
+            if self._widget is not None:
+                self._widget.resize(max(240, int(width)), max(180, int(height)))
+        except Exception:
+            pass
+        return None
+
+    def quit(self):
+        import webview
+        for w in list(webview.windows):
+            try:
+                w.destroy()
+            except Exception:
+                pass
+        return "bye"
+
+    def _make_widget(self):
+        import webview
+        w, h = WIDGET
+        pos = load_pos()
+        kw = dict(
+            frameless=True,
+            transparent=True,
+            on_top=True,
+            easy_drag=False,      # 用页面里的自定义拖动，避免吞掉点击
+            resizable=True,
+            min_size=(240, 180),
+        )
+        if pos:
+            kw["x"], kw["y"] = pos
+        win = webview.create_window(
+            "任务日志", self._base_url + "widget.html",
+            width=w, height=h, background_color="#f3ecde", js_api=self, **kw
+        )
+        win.events.shown += lambda *a: hide_from_taskbar("任务日志")
+        return win
+
+
+def hide_from_taskbar(title):
+    """让卡片不出现在任务栏和 Alt+Tab 里，更像桌面挂件。失败静默。"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        def work():
+            time.sleep(0.7)
+            u = ctypes.windll.user32
+            hwnd = u.FindWindowW(None, title)
+            if not hwnd:
+                return
+            GWL_EXSTYLE, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = -20, 0x80, 0x40000
+            cur = u.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            u.SetWindowLongW(hwnd, GWL_EXSTYLE, (cur | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
+            u.ShowWindow(hwnd, 0)
+            u.ShowWindow(hwnd, 5)
+
+        threading.Thread(target=work, daemon=True).start()
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- 退路：浏览器窗口
 def find_chromium():
-    """找 Edge / Chrome 的可执行文件。Windows 优先，mac/Linux 兜底。"""
-    candidates = [
+    for p in (
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -69,96 +265,105 @@ def find_chromium():
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/usr/bin/microsoft-edge",
         "/usr/bin/google-chrome",
-        "/usr/bin/chromium",
-    ]
-    for p in candidates:
+    ):
         if os.path.exists(p):
             return p
     return None
 
 
-def run_webview(url, on_top=True, frameless=True):
-    """无边框 + 置顶 + 可拖动。这是最像「桌面挂件」的一种。"""
-    import webview  # noqa: F401  (ImportError 会被上层捕获)
-
-    webview.create_window(
-        "登阶 · 系统",
-        url,
-        width=WIDTH,
-        height=HEIGHT,
-        frameless=frameless,
-        easy_drag=frameless,
-        on_top=on_top,
-        background_color="#04070A",
-        text_select=False,
-    )
-    webview.start()
-    return True
-
-
-def run_browser(url, profile_dir):
-    """--app 模式：没有地址栏、没有标签页，看起来就是个独立程序。"""
+def run_browser(url, mode):
     exe = find_chromium()
     if not exe:
-        return False
+        import webbrowser
+
+        webbrowser.open(url + ("widget.html" if mode == "widget" else "index.html"))
+        print("\n  已用默认浏览器打开，关闭本窗口即退出（Ctrl+C）")
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+        return
     import subprocess
-    profile_dir.mkdir(parents=True, exist_ok=True)
+
+    prof = ROOT / ".appprofile"
+    prof.mkdir(exist_ok=True)
+    size = WIDGET if mode == "widget" else CONSOLE
+    page = "widget.html" if mode == "widget" else "index.html"
     cmd = [
         exe,
-        "--app=" + url,
-        "--window-size=%d,%d" % (WIDTH, HEIGHT),
-        "--user-data-dir=" + str(profile_dir),
+        "--app=%s%s" % (url, page),
+        "--window-size=%d,%d" % size,
+        "--user-data-dir=" + str(prof),
         "--no-first-run",
         "--no-default-browser-check",
-        "--disable-features=Translate,PrivacySandboxSettings4",
     ]
-    print("  → 用 %s 的 --app 模式打开" % Path(exe).stem)
-    proc = subprocess.Popen(cmd)
-    proc.wait()
-    return True
+    print("  → 浏览器 --app 模式（无 pywebview 时的退路：不能置顶/透明）")
+    subprocess.Popen(cmd).wait()
 
 
+# ---------------------------------------------------------------- 主流程
 def main():
-    force_browser = "--browser" in sys.argv
-    normal = "--normal" in sys.argv
-    if not (ROOT / APP_FILE).exists():
-        sys.exit("找不到 %s，请确认文件和 system.py 在同一个目录。" % APP_FILE)
+    args = set(sys.argv[1:])
+    mode = "widget"
+    if "--console" in args:
+        mode = "console"
+    elif "--both" in args:
+        mode = "both"
+
+    for f in ("widget.html", "index.html"):
+        if not (ROOT / f).exists():
+            sys.exit("找不到 %s，请确认文件和 system.py 在同一目录。" % f)
 
     port = pick_port()
-    url = "http://127.0.0.1:%d/%s" % (port, APP_FILE)
+    url = "http://127.0.0.1:%d/" % port
     httpd = serve(port)
 
-    print("=" * 52)
-    print("  登阶 · ASCEND  v0.1")
-    print("  http://127.0.0.1:%d" % port)
-    print("=" * 52)
+    label = {"widget": "桌面卡片", "console": "控制台", "both": "卡片 + 控制台"}[mode]
+    print("=" * 56)
+    print("  登阶 · ASCEND   |   %s" % label)
+    print("  %s" % url)
+    print("=" * 56)
 
-    launched = False
-    if not force_browser:
+    api = Api(url)
+    started = False
+    try:
+        import webview
+        if mode in ("widget", "both"):
+            api._widget = api._make_widget()
+        if mode in ("console", "both"):
+            api._console = webview.create_window(
+                "登阶 · 控制台",
+                url + "index.html",
+                width=CONSOLE[0], height=CONSOLE[1], min_size=(900, 620),
+                background_color="#04070A", js_api=api,
+            )
+        print("  → pywebview：%s" % ("透明 · 无边框 · 置顶 · 隐藏任务栏" if mode == "widget" else "普通窗口"))
+        icon = ROOT / "assets" / "ascend.ico"
+        opts = dict(private_mode=False, storage_path=str(ROOT / ".webview"))
+        if icon.exists() and os.name == "nt":
+            opts["icon"] = str(icon)
         try:
-            print("  → 使用 pywebview（%s）" % ("普通窗口" if normal else "无边框 · 可拖动 · 置顶"))
-            run_webview(url, on_top=not normal, frameless=not normal)
-            launched = True
-        except ImportError:
-            print("  → 未安装 pywebview，改用浏览器窗口")
-            print("     （想要置顶悬浮效果：pip install pywebview）")
-        except Exception as exc:  # 窗口创建失败时不要整个崩掉
-            print("  → pywebview 启动失败：%s" % exc)
+            webview.start(**opts)
+        except TypeError:
+            webview.start(private_mode=False)
+        started = True
+    except ImportError:
+        print("  → 未安装 pywebview（pip install pywebview 可获得透明置顶卡片）")
+    except Exception as exc:
+        print("  → pywebview 启动失败：%s" % exc)
 
-    if not launched:
-        if not run_browser(url, ROOT / ".appprofile"):
-            print("  → 没找到 Edge/Chrome，用默认浏览器打开")
-            webbrowser.open(url)
-            print("\n  关闭本窗口即退出（Ctrl+C）")
-            try:
-                while True:
-                    time.sleep(1)
-            except KeyboardInterrupt:
-                pass
+    if not started:
+        run_browser(url, "widget" if mode in ("widget", "both") else "console")
 
+    if api._widget is not None:
+        try:
+            save_pos(api._widget.x, api._widget.y)
+        except Exception:
+            pass
     httpd.shutdown()
-    time.sleep(0.2)
-    print("  已退出。进度已保存在本机。")
+    time.sleep(0.15)
+    print("  已退出。进度保存在本机。")
 
 
 if __name__ == "__main__":

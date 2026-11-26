@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>任务日志</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden}
+body{
+  font-family:"HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;user-select:none;cursor:default;
+  display:flex;align-items:stretch;justify-content:stretch;padding:7px;
+}
+/* ---------- 纸卡 ---------- */
+.card{
+  position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  border-radius:15px;
+  background:radial-gradient(125% 100% at 22% 0%,#f9f5ec 0%,#f1e9dc 52%,#e8ddca 100%);
+  border:1px solid rgba(150,127,99,.42);
+  box-shadow:0 14px 30px rgba(78,58,38,.26),0 2px 6px rgba(78,58,38,.14),
+             inset 0 1px 0 rgba(255,255,255,.9);
+}
+/* 纸张颗粒感 */
+.card::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.045;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>");
+}
+/* ---------- 标题 ---------- */
+.hd{padding:8px 11px 4px;cursor:grab;flex:0 0 auto;min-width:0}
+.hd:active{cursor:grabbing}
+.hrow{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
+.ttl{font-size:13px;font-weight:800;color:#463c31;letter-spacing:.1em}
+.sub{font-size:9px;color:#9b8a74;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+/* 菱形分隔线 */
+.dvd{position:relative;height:9px;margin:0 11px 3px;flex:0 0 auto}
+.dvd::before{content:"";position:absolute;left:0;right:0;top:4px;height:1px;
+  background:linear-gradient(90deg,rgba(160,135,105,.05),rgba(160,135,105,.55),rgba(160,135,105,.05))}
+.dvd::after{content:"";position:absolute;left:50%;top:1.5px;width:5px;height:5px;margin-left:-2.5px;
+  background:#efe7d8;border:1px solid rgba(160,135,105,.75);transform:rotate(45deg)}
+/* ---------- 主线提示条 ---------- */
+.mline{flex:0 0 auto;min-width:0;margin:0 10px 2px;padding:3px 7px;border-radius:5px;
+  background:rgba(190,124,88,.13);border:1px solid rgba(190,124,88,.28);
+  display:flex;align-items:center;gap:5px;overflow:hidden}
+.mline b{font-size:9.5px;color:#a96a45;font-weight:700;flex:0 0 auto;
+  border-right:1px solid rgba(190,124,88,.35);padding-right:5px;letter-spacing:.05em}
+.mline span{font-size:9.5px;color:#6d5c48;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;flex:1;min-width:0}
+.mline i{font-style:normal;font-size:8.5px;color:#a98a6c;flex:0 0 auto;font-variant-numeric:tabular-nums}
+/* ---------- 任务列表 ---------- */
+.list{flex:1;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:1px 8px 2px}
+.list::-webkit-scrollbar{width:0}
+.row{
+  display:flex;align-items:center;gap:6px;height:25px;padding:0 3px;border-radius:5px;overflow:hidden;
+  transition:background .12s,opacity .2s,height .26s,transform .26s;
+}
+.row:hover{background:rgba(160,135,105,.11)}
+.row.gone{opacity:0;transform:translateX(6px)}
+.row .dot{width:3px;height:3px;border-radius:50%;background:#c08a63;flex:0 0 auto;opacity:.8}
+.row .nm{flex:1;min-width:0;font-size:11.5px;color:#4b4135;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;letter-spacing:.01em}
+.row .vl{font-size:9.5px;color:#a3927c;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.row .box{
+  width:12px;height:12px;flex:0 0 auto;border:1.2px solid rgba(133,110,84,.55);
+  border-radius:2.5px;background:transparent;cursor:pointer;position:relative;
+  transition:transform .12s,border-color .12s,background .12s;
+}
+.row .box:hover{transform:scale(1.18);border-color:#b5714f;background:rgba(181,113,79,.1)}
+.row .box:active{transform:scale(.92)}
+/* 已过点的任务，名字稍微淡一点 */
+.row.past .nm{color:#8b7b66}
+/* ---------- 底部 ---------- */
+.ft{flex:0 0 auto;height:17px;padding:0 11px 5px;display:flex;align-items:center;
+  justify-content:space-between;gap:6px}
+.ft .cnt{font-size:8.5px;color:#a3927c;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.ft .ops{display:flex;gap:2px;opacity:0;transition:opacity .16s}
+.card:hover .ft .ops{opacity:1}
+.ft button{border:0;background:transparent;color:#a3927c;font-size:11px;line-height:1;
+  width:16px;height:14px;cursor:pointer;border-radius:3px;padding:0;font-family:inherit}
+.ft button:hover{color:#8a5a3c;background:rgba(160,135,105,.16)}
+/* 快速添加 */
+.qa{display:none;flex:0 0 auto;padding:0 9px 7px;gap:5px;align-items:center}
+.qa.on{display:flex}
+.qa input{flex:1;min-width:0;background:rgba(255,255,255,.55);border:1px solid rgba(150,127,99,.4);
+  border-radius:4px;padding:3px 6px;font-size:10.5px;color:#4b4135;font-family:inherit;outline:none}
+.qa input:focus{border-color:#b5714f;background:#fff}
+.qa button{border:1px solid rgba(150,127,99,.45);background:transparent;color:#8a5a3c;
+  font-size:10px;padding:2px 6px;border-radius:4px;cursor:pointer;font-family:inherit}
+/* 空态 */
+.empty{padding:14px 8px;text-align:center;font-size:10.5px;color:#a3927c;line-height:1.9}
+.empty b{display:block;font-size:11.5px;color:#7d6a52;margin-bottom:2px}
+/* 粉末画布 */
+#fx{position:absolute;inset:0;pointer-events:none;z-index:9;
+  filter:drop-shadow(0 1px 1px rgba(70,52,34,.55))}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="hd" id="hd">
+    <div class="hrow">
+      <div class="ttl">任务日志</div>
+      <div class="sub" id="sub">—</div>
+    </div>
+  </div>
+  <div class="dvd"></div>
+  <div class="mline" id="mline" style="display:none">
+    <b>主线</b><span id="mtitle"></span><i id="mdays"></i>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="qa" id="qa">
+    <input id="qai" placeholder="新任务（仅今天），回车添加" maxlength="40">
+    <button id="qab">加</button>
+  </div>
+  <div class="ft">
+    <div class="cnt" id="cnt">0 / 0</div>
+    <div class="ops">
+      <button id="btnAdd" title="快速添加">＋</button>
+      <button id="btnEdit" title="重新填写任务纸">✎</button>
+      <button id="btnCfg" title="打开控制台">⚙</button>
+    </div>
+  </div>
+  <canvas id="fx"></canvas>
+</div>
+<script>
+/* ============================================================
+   任务日志 · 桌面卡片
+   与 index.html（控制台）共用同一份 localStorage 存档
+   ============================================================ */
+var KEY='ascend.state.v1';
+var WD=['一','二','三','四','五','六','日'];
+var $=function(s){return document.querySelector(s)};
+var S=null, memCache=null;
+
+/* ---------- 存储 ---------- */
+function readS(){
+  try{ var r=localStorage.getItem(KEY); return r?JSON.parse(r):null; }
+  catch(e){ return memCache; }
+}
+function writeS(){
+  var j=JSON.stringify(S);
+  try{ localStorage.setItem(KEY,j); }catch(e){ memCache=JSON.parse(j); }
+}
+
+/* ---------- 日期 ---------- */
+function pad(n){return n<10?'0'+n:''+n}
+function dk(d){ d=d||new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function parseK(k){ var p=k.split('-').map(Number); return new Date(p[0],p[1]-1,p[2]); }
+function nextDay(k){ var d=parseK(k); d.setDate(d.getDate()+1); return dk(d); }
+function addDays(k,n){ var d=parseK(k); d.setDate(d.getDate()+n); return dk(d); }
+function diffDays(a,b){ return Math.round((parseK(b)-parseK(a))/86400000); }
+function uid(){ return Math.random().toString(36).slice(2,9); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+/* ---------- 排程 ---------- */
+function dowOf(k){ var n=parseK(k).getDay(); return n===0?7:n; }
+function dueOn(t,k){
+  if(t.date) return t.date===k;
+  if(!t.days||!t.days.length) return true;
+  return t.days.indexOf(dowOf(k))>=0;
+}
+function dueList(k){ return S.daily.filter(function(t){ return dueOn(t,k); }); }
+
+/* ---------- 与控制台一致的规则 ---------- */
+function xpNeed(l){ return 100+(l-1)*60; }
+function inPenalty(){ return S.penaltyUntil && S.penaltyUntil>=dk(); }
+function sysLog(m,k){ S.log=S.log||[]; S.log.unshift({t:new Date().toISOString(),m:m,k:k||'sys'});
+  if(S.log.length>160) S.log.pop(); }
+function gainXP(n){
+  if(inPenalty()) n=Math.max(1,Math.round(n/2));
+  S.hunter.xp+=n; S.totals.xp+=n;
+  while(S.hunter.xp>=xpNeed(S.hunter.level)){ S.hunter.xp-=xpNeed(S.hunter.level); S.hunter.level++; }
+}
+
+/* 结算：卡片也可能是唯一打开过的界面，账得有人算 */
+function settle(){
+  var today=dk(), n=0;
+  if(!S.lastSettle){ S.lastSettle=today; return 0; }
+  var d=nextDay(S.lastSettle), guard=0;
+  while(d<today && guard++<90){
+    var due=dueList(d), total=due.length;
+    if(total>0){
+      var row=S.done[d]||{}, c=0;
+      due.forEach(function(x){ if(row[x.id]) c++; });
+      if(c/total<0.6){
+        S.totals.missed++; S.hunter.hp=Math.max(0,S.hunter.hp-15);
+        S.hunter.streak=0; n++;
+      }else{
+        S.hunter.hp=Math.min(S.hunter.maxHp,S.hunter.hp+3); S.totals.days++;
+      }
+    }
+    d=nextDay(d);
+  }
+  S.lastSettle=today;
+  if(S.hunter.hp<=0 && !S.penaltyUntil) S.penaltyUntil=addDays(today,7);
+  if(n) sysLog('逾期结算：'+n+' 天未达标，HP −'+(n*15)+'，连击清零。','bad');
+  return n;
+}
+
+/* ---------- 默认存档（与控制台同结构） ---------- */
+function defaultState(){
+  var today=dk();
+  return {
+    v:1, born:today,
+    hunter:{name:'未命名',level:1,xp:0,hp:100,maxHp:100,streak:0,best:0,
+            attrs:{'学识':0,'体魄':0,'意志':0,'技艺':0,'社交':0}},
+    main:[], side:[],
+    daily:[
+      {id:uid(),title:'完成今日作业 / 复习',xp:20,attr:'学识',days:[],time:''},
+      {id:uid(),title:'运动 30 分钟',xp:20,attr:'体魄',days:[],time:''}
+    ],
+    done:{}, log:[], lastSettle:today, bonusDay:'', streakDay:'',
+    contract:null, penaltyUntil:'', settings:{sound:true},
+    totals:{done:0,xp:0,missed:0,days:0}
+  };
+}
+
+/* ---------- 声音 ---------- */
+var actx=null;
+function ac(){
+  if(!S.settings||S.settings.sound===false) return null;
+  try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); return actx; }catch(e){ return null; }
+}
+function beep(f,d,dl,vol){
+  var c=ac(); if(!c) return;
+  try{
+    var t0=c.currentTime+(dl||0);
+    var o=c.createOscillator(), g=c.createGain();
+    o.type='triangle'; o.frequency.value=f;
+    g.gain.setValueAtTime(.0001,t0);
+    g.gain.exponentialRampToValueAtTime(vol||.06,t0+.01);
+    g.gain.exponentialRampToValueAtTime(.0001,t0+d);
+    o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0+d+.02);
+  }catch(e){}
+}
+/* 纸屑碎裂声：一段带通噪声 */
+function crumbleSound(){
+  var c=ac(); if(!c) return;
+  try{
+    var len=.22, sr=c.sampleRate;
+    var buf=c.createBuffer(1,Math.floor(sr*len),sr), d=buf.getChannelData(0);
+    for(var i=0;i<d.length;i++){
+      var k=1-i/d.length;
+      d[i]=(Math.random()*2-1)*Math.pow(k,3.2);
+    }
+    var src=c.createBufferSource(); src.buffer=buf;
+    var f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=2100; f.Q.value=.8;
+    var g=c.createGain(); g.gain.value=.16;
+    src.connect(f); f.connect(g); g.connect(c.destination);
+    src.start();
+  }catch(e){}
+}
+
+/* ---------- 粉末画布 ---------- */
+var fx=$('#fx'), pen=fx.getContext('2d'), groups=[], looping=false, CW=0, CH=0, DPR=1;
+function sizeFx(){
+  var c=$('#card');
+  CW=c.clientWidth; CH=c.clientHeight; DPR=window.devicePixelRatio||1;
+  fx.width=Math.round(CW*DPR); fx.height=Math.round(CH*DPR);
+  fx.style.width=CW+'px'; fx.style.height=CH+'px';
+  pen.setTransform(DPR,0,0,DPR,0,0);
+}
+function textSpecs(row){
+  var out=[];
+  ['.nm','.vl'].forEach(function(sel){
+    var el=row.querySelector(sel); if(!el) return;
+    var r=el.getBoundingClientRect(); if(!r.width) return;
+    var cs=getComputedStyle(el);
+    out.push({
+      text:el.textContent,
+      font:cs.fontStyle+' '+cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily,
+      x:r.left, cy:r.top+r.height/2
+    });
+  });
+  return out;
+}
+/* 把这一行的文字渲染到离屏画布，按像素采样 → 每个点一颗粉末 */
+function spawnParticles(row){
+  var specs=textSpecs(row);
+  if(!specs.length) return;
+  var cardR=$('#card').getBoundingClientRect();
+  var oc=document.createElement('canvas');
+  oc.width=Math.max(1,Math.ceil(CW)); oc.height=Math.max(1,Math.ceil(CH));
+  var o=oc.getContext('2d');
+  o.fillStyle='#fff'; o.textBaseline='middle'; o.fontKerning='normal';
+  specs.forEach(function(s){
+    o.font=s.font;
+    o.fillText(s.text, s.x-cardR.left, s.cy-cardR.top);
+  });
+  var img=o.getImageData(0,0,oc.width,oc.height).data;
+  var parts=[];
+  for(var y=0;y<oc.height;y+=2){
+    for(var x=0;x<oc.width;x+=2){
+      if(img[(y*oc.width+x)*4+3]>90){
+        parts.push({
+          x:x, y:y,
+          vx:(Math.random()-.5)*1.3,
+          vy:-(0.15+Math.random()*1.15),
+          s:1.3+Math.random()*0.5,
+          ph:Math.random()*6.28
+        });
+      }
+    }
+  }
+  if(!parts.length) return;
+  groups.push({parts:parts, t0:performance.now()});
+  if(!looping){ looping=true; requestAnimationFrame(tick); }
+}
+function tick(now){
+  pen.clearRect(0,0,CW,CH);
+  var alive=[];
+  for(var gi=0;gi<groups.length;gi++){
+    var g=groups[gi], p=(now-g.t0)/1000;
+    if(p>1.15) continue;
+    alive.push(g);
+    var alpha=Math.max(0,1-Math.pow(p,0.85)*1.15);
+    var shrink=1-p*0.72;
+    for(var i=0;i<g.parts.length;i++){
+      var q=g.parts[i];
+      q.x+=q.vx+Math.sin(now*0.004+q.ph)*0.16;
+      q.y+=q.vy;
+      q.vy+=0.028;              // 先上飘再落下，像粉末
+      q.vx*=0.992;
+      var sz=q.s*shrink;
+      if(sz<=0.25) continue;
+      pen.fillStyle='rgba(255,255,255,'+(alpha*0.95).toFixed(3)+')';
+      pen.fillRect(q.x,q.y,sz,sz);
+    }
+  }
+  groups=alive;
+  if(groups.length){ requestAnimationFrame(tick); }
+  else { looping=false; pen.clearRect(0,0,CW,CH); }
+}
+
+/* ---------- 渲染 ---------- */
+function render(){
+  var t=dk(), row=S.done[t]||{}, due=dueList(t);
+  var now=new Date(), hh=now.getHours()*60+now.getMinutes();
+  $('#sub').textContent='周'+WD[dowOf(t)-1]+' · '+(t.slice(5).replace('-','/'));
+  // 主线提示
+  var m=S.main&&S.main.length?S.main[0]:null;
+  if(m){
+    var left=diffDays(t,m.deadline);
+    $('#mline').style.display='flex';
+    $('#mtitle').textContent=m.title;
+    $('#mdays').textContent=(left>=0?'剩'+left+'天':'逾期'+(-left)+'天');
+  }else{ $('#mline').style.display='none'; }
+  // 列表：只显示今天该做、且还没消灭的
+  var todo=due.filter(function(x){ return !row[x.id]; });
+  var doneN=due.length-todo.length;
+  $('#cnt').textContent=doneN+' / '+due.length;
+  if(!due.length){
+    $('#list').innerHTML='<div class="empty"><b>今天空白</b>点右下角 ＋ 加一件事</div>';
+  }else if(!todo.length){
+    $('#list').innerHTML='<div class="empty"><b>今日已清</b>'+doneN+' 项全部消灭</div>';
+  }else{
+    $('#list').innerHTML=todo.map(function(x){
+      var val=x.time||'';
+      var past=x.time && (parseInt(x.time.slice(0,2),10)*60+parseInt(x.time.slice(3,5),10))<hh;
+      return '<div class="row'+(past?' past':'')+'" data-id="'+x.id+'">'
+        +'<span class="dot"></span>'
+        +'<span class="nm">'+esc(x.title)+'</span>'
+        +'<span class="vl">'+esc(val)+'</span>'
+        +'<span class="box" data-id="'+x.id+'" title="完成"></span>'
+        +'</div>';
+    }).join('');
+  }
+}
+
+/* ---------- 完成一个任务 ---------- */
+function complete(id,rowEl){
+  var t=dk(), task=null;
+  S.daily.forEach(function(x){ if(x.id===id) task=x; });
+  if(!task) return;
+  S.done[t]=S.done[t]||{};
+  if(S.done[t][id]) return;
+  S.done[t][id]=true;
+  S.totals.done++;
+  S.hunter.attrs[task.attr]=(S.hunter.attrs[task.attr]||0)+1;
+  gainXP(task.xp);
+  sysLog('任务完成：'+task.title+'（+'+task.xp+' EXP · '+task.attr+'+1）','ok');
+
+  // 全勤判定（只算今天该做的）
+  var due=dueList(t), c=0;
+  due.forEach(function(x){ if(S.done[t][x.id]) c++; });
+  var allDone=due.length>0 && c===due.length;
+  if(allDone && S.bonusDay!==t){
+    S.bonusDay=t;
+    var bonus=30+Math.min(S.hunter.streak,20)*2;
+    gainXP(bonus);
+    S.hunter.hp=Math.min(S.hunter.maxHp,S.hunter.hp+6);
+    if(S.streakDay!==t){ S.streakDay=t; S.hunter.streak++;
+      if(S.hunter.streak>S.hunter.best) S.hunter.best=S.hunter.streak; }
+    sysLog('今日全勤 +'+bonus+' EXP，HP +6，连击 '+S.hunter.streak+'。','up');
+    if(inPenalty()){ S.penaltyUntil=''; sysLog('惩戒解除。','up'); }
+  }
+  writeS();
+  beep(880,0.07,0); 
+  // 先让粉末飞一会儿再重排列表，否则新文字会从粉末里冒出来
+  setTimeout(function(){ render(); }, 620);
+}
+
+/* ---------- 交互 ---------- */
+$('#list').addEventListener('click',function(e){
+  var box=e.target.closest('.box');
+  if(!box) return;
+  var row=box.closest('.row'), id=box.dataset.id;
+  sizeFx();
+  spawnParticles(row);
+  crumbleSound();
+  beep(1180,0.05,0.05,0.045);
+  row.classList.add('gone');
+  setTimeout(function(){ row.style.height='0px'; row.style.padding='0px'; },480);
+  complete(id,row);
+});
+
+$('#qai').addEventListener('keydown',function(e){
+  if(e.key==='Enter') addQuick();
+  if(e.key==='Escape') closeQA();
+});
+$('#qab').onclick=addQuick;
+$('#btnAdd').onclick=function(){
+  $('#qa').classList.toggle('on');
+  if($('#qa').classList.contains('on')) $('#qai').focus();
+};
+$('#btnCfg').onclick=openConsole;
+$('#btnEdit').onclick=openSetup;
+
+/* 打开设置纸：填完它，卡片立刻同步 */
+function openSetup(){
+  try{
+    if(window.pywebview && window.pywebview.api && window.pywebview.api.open_setup){
+      window.pywebview.api.open_setup(); return;
+    }
+  }catch(e){}
+  window.open('setup.html','ascend_setup','width=600,height=790,menubar=no,toolbar=no');
+}
+
+function addQuick(){
+  var v=$('#qai').value.trim();
+  if(!v){ $('#qai').focus(); return; }
+  S.daily.push({id:uid(),title:v,xp:15,attr:'学识',days:[],time:'',date:dk()});
+  sysLog('新增任务（仅今天）：'+v,'sys');
+  writeS();
+  $('#qai').value='';
+  closeQA();
+  render();
+  beep(760,0.05,0,0.05);
+}
+function closeQA(){ $('#qa').classList.remove('on'); $('#qai').blur(); }
+
+/* 打开控制台：pywebview 里有原生 API，浏览器里退回 window.open */
+function openConsole(){
+  try{
+    if(window.pywebview && window.pywebview.api && window.pywebview.api.open_console){
+      window.pywebview.api.open_console(); return;
+    }
+  }catch(e){}
+  window.open('index.html','ascend_console','width=1200,height=880');
+}
+
+/* ---------- 拖动窗口（pywebview 原生） ---------- */
+(function(){
+  var drag=false, lx=0, ly=0, ax=0, ay=0, raf=false;
+  function api(){ return (window.pywebview&&window.pywebview.api)||null; }
+  function flush(){
+    raf=false;
+    var a=api(); if(!a){ ax=0; ay=0; return; }
+    var dx=ax, dy=ay; ax=0; ay=0;
+    if(!dx&&!dy) return;
+    try{ a.move_by(dx,dy); }catch(e){}
+  }
+  $('#hd').addEventListener('mousedown',function(e){
+    if(!api()) return;
+    drag=true; lx=e.screenX; ly=e.screenY; e.preventDefault();
+  });
+  document.addEventListener('mousemove',function(e){
+    if(!drag) return;
+    ax+=e.screenX-lx; ay+=e.screenY-ly;
+    lx=e.screenX; ly=e.screenY;
+    if(!raf){ raf=true; requestAnimationFrame(flush); }
+  });
+  document.addEventListener('mouseup',function(){ drag=false; ax=0; ay=0; });
+})();
+
+/* ---------- 与控制台同步 ---------- */
+function reload(){
+  S=readS();
+  if(!S){ S=defaultState(); writeS(); }
+  if(!S.daily) S.daily=[];
+  if(!S.done) S.done={};
+  if(!S.log) S.log=[];
+  if(!S.settings) S.settings={sound:true};
+  if(!S.totals) S.totals={done:0,xp:0,missed:0,days:0};
+  render();
+}
+window.addEventListener('storage',function(e){ if(e.key===KEY) reload(); });
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) reload(); });
+setInterval(function(){
+  var cur=null;
+  try{ cur=localStorage.getItem(KEY); }catch(e){ return; }
+  if(cur && cur!==JSON.stringify(S)) reload();
+}, 4000);
+
+/* ---------- 启动 ---------- */
+sizeFx();
+window.addEventListener('resize',function(){ sizeFx(); render(); });
+reload();
+settle(); writeS();
+/* 还没有填过任务纸 → 先把那张纸推给用户 */
+if(!S.setup){ setTimeout(openSetup, 600); }
+setTimeout(function(){ sizeFx(); },60);
+</script>
+</body>
+</html>

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>任务日志 · 设置</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden}
+body{
+  font-family:"HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;padding:9px;display:flex;
+}
+.sheet{
+  position:relative;flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;
+  border-radius:16px;background:radial-gradient(120% 90% at 20% 0%,#faf6ee,#f2eade 55%,#e9dfcd);
+  border:1px solid rgba(150,127,99,.45);
+  box-shadow:0 18px 40px rgba(78,58,38,.3),inset 0 1px 0 rgba(255,255,255,.9);
+}
+.sheet::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.04;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>")}
+
+/* 顶部 */
+.head{flex:0 0 auto;padding:15px 18px 10px;cursor:grab;position:relative}
+.head:active{cursor:grabbing}
+.h1{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.h1 h1{font-size:16px;font-weight:800;color:#463c31;letter-spacing:.1em}
+.x{border:0;background:transparent;color:#a3927c;font-size:17px;line-height:1;cursor:pointer;
+  width:24px;height:24px;border-radius:5px;font-family:inherit}
+.x:hover{background:rgba(160,135,105,.16);color:#8a5a3c}
+.lead{font-size:11px;color:#9b8a74;line-height:1.7;margin-top:5px}
+.lead b{color:#a96a45}
+
+/* 菱形分隔 */
+.dvd{position:relative;height:11px;margin:2px 18px 4px;flex:0 0 auto}
+.dvd::before{content:"";position:absolute;left:0;right:0;top:5px;height:1px;
+  background:linear-gradient(90deg,rgba(160,135,105,.05),rgba(160,135,105,.5),rgba(160,135,105,.05))}
+.dvd::after{content:"";position:absolute;left:50%;top:2px;width:6px;height:6px;margin-left:-3px;
+  background:#f3ebdd;border:1px solid rgba(160,135,105,.75);transform:rotate(45deg)}
+
+/* 滚动区 */
+.body{flex:1;overflow-y:auto;padding:2px 18px 6px}
+.body::-webkit-scrollbar{width:6px}
+.body::-webkit-scrollbar-thumb{background:rgba(160,135,105,.35);border-radius:3px}
+
+/* 段落标题 */
+.tag{display:inline-flex;align-items:center;gap:6px;margin:14px 0 8px;padding:3px 11px;border-radius:20px;
+  background:rgba(190,124,88,.15);border:1px solid rgba(190,124,88,.32);
+  font-size:10.5px;color:#a96a45;font-weight:700;letter-spacing:.1em}
+.tag:first-child{margin-top:4px}
+.hint{font-size:10.5px;color:#a3927c;margin:-3px 0 8px;line-height:1.6}
+
+/* 字段 */
+.f{display:block;margin-bottom:9px}
+.f>span{display:block;font-size:10.5px;color:#9b8a74;margin-bottom:4px;letter-spacing:.06em}
+input,select{width:100%;background:rgba(255,255,255,.62);border:1px solid rgba(150,127,99,.38);
+  border-radius:6px;padding:7px 9px;font-size:12.5px;color:#4a4135;font-family:inherit;outline:none;transition:.14s}
+input:focus,select:focus{border-color:#b5714f;background:#fff;box-shadow:0 0 0 3px rgba(181,113,79,.1)}
+input::placeholder{color:#b8a992}
+.grid2{display:flex;gap:9px}
+.grid2>.f{flex:1;min-width:0}
+
+/* 每日任务行 */
+.drow{background:rgba(190,124,88,.055);border:1px solid rgba(190,124,88,.22);border-radius:8px;
+  padding:9px 10px 8px;margin-bottom:8px;transition:.16s}
+.drow:focus-within{background:rgba(190,124,88,.1);border-color:rgba(190,124,88,.42)}
+.d1{display:flex;gap:7px;align-items:center}
+.d1 input{flex:1;min-width:0}
+.rm{border:0;background:transparent;color:#b7a68f;font-size:15px;line-height:1;cursor:pointer;
+  width:22px;height:22px;border-radius:5px;flex:0 0 auto;font-family:inherit}
+.rm:hover{color:#b5714f;background:rgba(181,113,79,.14)}
+.d2{display:flex;align-items:center;gap:5px;margin-top:7px;flex-wrap:wrap}
+.chip{width:25px;height:23px;border:1px solid rgba(150,127,99,.38);background:rgba(255,255,255,.5);
+  border-radius:5px;font-size:10.5px;color:#8b7b66;cursor:pointer;font-family:inherit;padding:0;transition:.12s}
+.chip:hover{border-color:#b5714f;color:#a96a45}
+.chip.on{background:#c08a63;border-color:#a96a45;color:#fff;box-shadow:0 1px 4px rgba(169,106,69,.3)}
+.d2 .tm{width:96px;padding:4px 7px;font-size:11px;flex:0 0 auto}
+.d2 .lbl{font-size:10px;color:#b0a08a;margin-left:2px}
+.addrow{border:1px dashed rgba(190,124,88,.45);background:transparent;color:#a96a45;
+  border-radius:8px;padding:6px;font-size:11.5px;cursor:pointer;width:100%;font-family:inherit;
+  letter-spacing:.06em;transition:.14s}
+.addrow:hover{background:rgba(190,124,88,.1)}
+
+/* 底部 */
+.foot{flex:0 0 auto;padding:10px 18px 14px;border-top:1px solid rgba(160,135,105,.22);
+  background:linear-gradient(180deg,transparent,rgba(190,124,88,.06))}
+.done{border:0;width:100%;padding:11px;border-radius:9px;cursor:pointer;font-family:inherit;
+  font-size:13.5px;font-weight:700;letter-spacing:.14em;color:#fff8f0;
+  background:linear-gradient(180deg,#c8895f,#a96a45);
+  box-shadow:0 4px 12px rgba(169,106,69,.34),inset 0 1px 0 rgba(255,255,255,.28);transition:.16s}
+.done:hover{background:linear-gradient(180deg,#d1936a,#a96a45);box-shadow:0 6px 18px rgba(169,106,69,.42)}
+.done:active{transform:translateY(1px)}
+.fn{text-align:center;font-size:9.5px;color:#b0a08a;margin-top:7px;letter-spacing:.06em}
+.shake{animation:shk .3s}
+@keyframes shk{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+</style>
+</head>
+<body>
+<div class="sheet" id="sheet">
+
+  <div class="head" id="head">
+    <div class="h1">
+      <h1>任务日志 · 设置</h1>
+      <button class="x" id="closeBtn" title="关闭">×</button>
+    </div>
+    <div class="lead">把要做的事填在这张纸上。<b>点最下面的「设置完成」，桌面上的方框会立刻变成这张纸。</b></div>
+  </div>
+  <div class="dvd"></div>
+
+  <div class="body">
+
+    <div class="tag">基本信息</div>
+    <label class="f"><span>你的代号</span>
+      <input id="f_name" placeholder="例如：陈屿" maxlength="12"></label>
+
+    <div class="tag">主线任务</div>
+    <div class="hint">长期目标，只有一个也没关系。</div>
+    <label class="f"><span>主线名称</span>
+      <input id="f_mt" placeholder="例如：保研 / 考研上岸 / 拿到 offer" maxlength="30"></label>
+    <label class="f"><span>截止日期</span><input id="f_md" type="date"></label>
+
+    <div class="tag">每日任务</div>
+    <div class="hint">勾上周几 = 只在那几天出现（比如健身勾一、三、五）。都不勾 = 每天。</div>
+    <div id="dlist"></div>
+    <button class="addrow" id="addD">＋ 再加一条</button>
+
+    <div class="tag">支线任务（可留空）</div>
+    <div class="hint">需要累计次数的事：读 12 本书、刷 80 次健身房。</div>
+    <div id="slist"></div>
+    <button class="addrow" id="addS">＋ 再加一条</button>
+
+  </div>
+
+  <div class="foot">
+    <button class="done" id="btnDone">设 置 完 成</button>
+    <div class="fn">会覆盖你在纸上的设定 · 已有等级与打卡记录保留</div>
+  </div>
+</div>
+
+<script>
+var KEY='ascend.state.v1';
+var WD=['一','二','三','四','五','六','日'];
+var $=function(s){return document.querySelector(s)};
+var S=null;
+function pad(n){return n<10?'0'+n:''+n}
+function dk(d){ d=d||new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function addDays(k,n){ var p=k.split('-').map(Number), d=new Date(p[0],p[1]-1,p[2]); d.setDate(d.getDate()+n); return dk(d); }
+function uid(){ return Math.random().toString(36).slice(2,9); }
+
+try{ S=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){ S=null; }
+
+/* ---------- 行构造 ---------- */
+function chipHtml(on){
+  return [1,2,3,4,5,6,7].map(function(d){
+    return '<button type="button" class="chip'+((on||[]).indexOf(d)>=0?' on':'')+'" data-d="'+d+'">'+WD[d-1]+'</button>';
+  }).join('');
+}
+function addDailyRow(t){
+  t=t||{};
+  var el=document.createElement('div');
+  el.className='drow';
+  el.dataset.id=t.id||'';
+  el.innerHTML='<div class="d1"><input class="t" maxlength="30" placeholder="例如：去健身房练背" value="'
+      +(t.title?escA(t.title):'')+'"><button class="rm" title="删除">×</button></div>'
+    +'<div class="d2">'+chipHtml(t.days||[])
+      +'<input class="tm" type="time" value="'+(t.time||'')+'"><span class="lbl">时间（可空）</span></div>';
+  $('#dlist').appendChild(el);
+  return el;
+}
+function addSideRow(s){
+  s=s||{};
+  var el=document.createElement('div');
+  el.className='drow';
+  el.dataset.id=s.id||'';
+  el.innerHTML='<div class="d1"><input class="t" maxlength="30" placeholder="例如：读完 12 本书" value="'
+      +(s.title?escA(s.title):'')+'"><button class="rm" title="删除">×</button></div>'
+    +'<div class="d2"><input class="g" type="number" min="1" placeholder="总量" value="'
+      +(s.goal||'')+'" style="width:78px;padding:4px 7px;font-size:11px">'
+      +'<input class="u" maxlength="4" placeholder="单位" value="'+(s.unit||'')+'" style="width:62px;padding:4px 7px;font-size:11px">'
+      +'<span class="lbl">例如 80 次</span></div>';
+  $('#slist').appendChild(el);
+  return el;
+}
+function escA(s){ return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+/* ---------- 预填 ---------- */
+(function prefill(){
+  $('#f_name').value=(S&&S.hunter&&S.hunter.name&&S.hunter.name!=='未命名')?S.hunter.name:'';
+  var m=S&&S.main&&S.main[0];
+  $('#f_mt').value=m?m.title:'';
+  $('#f_md').value=(m&&m.deadline)?m.deadline:addDays(dk(),300);
+  var ds=(S&&S.daily&&S.daily.length)?S.daily:null_s();
+  ds.forEach(function(t){ addDailyRow(t); });
+  var ss=(S&&S.side)?S.side:[];
+  if(ss.length) ss.forEach(function(s){ addSideRow(s); });
+  else { addSideRow({title:'健身 · 强健体魄',goal:80,unit:'次'}); }
+})();
+function null_s(){
+  /* 没有存档时给两行空白，方便直接填 */
+  return [ {title:'',days:[],time:''}, {title:'',days:[],time:''} ];
+}
+
+/* ---------- 交互 ---------- */
+document.addEventListener('click',function(e){
+  var c=e.target.closest('.chip');
+  if(c){ c.classList.toggle('on'); return; }
+  var rm=e.target.closest('.rm');
+  if(rm){ rm.closest('.drow').remove(); return; }
+});
+$('#addD').onclick=function(){ var r=addDailyRow({title:'',days:[],time:''});
+  r.querySelector('.t').focus(); };
+$('#addS').onclick=function(){ addSideRow({title:'',goal:'',unit:''}); };
+$('#closeBtn').onclick=function(){ finish(false); };
+
+/* ---------- 保存 ---------- */
+$('#btnDone').onclick=function(){
+  var name=$('#f_name').value.trim()||'未命名';
+  var mt=$('#f_mt').value.trim();
+  var md=$('#f_md').value||addDays(dk(),300);
+
+  var daily=[];
+  [].forEach.call(document.querySelectorAll('#dlist .drow'),function(r){
+    var t=r.querySelector('.t').value.trim();
+    if(!t) return;
+    var days=[];
+    [].forEach.call(r.querySelectorAll('.chip.on'),function(c){ days.push(parseInt(c.dataset.d,10)); });
+    days.sort(function(a,b){return a-b});
+    daily.push({ id:r.dataset.id||uid(), title:t, xp:15, attr:'学识',
+                 days:days, time:r.querySelector('.tm').value||'' });
+  });
+  if(!daily.length){
+    var b=$('.body'); b.classList.add('shake');
+    setTimeout(function(){ b.classList.remove('shake'); },320);
+    return;
+  }
+  var side=[];
+  [].forEach.call(document.querySelectorAll('#slist .drow'),function(r){
+    var t=r.querySelector('.t').value.trim();
+    if(!t) return;
+    side.push({ id:r.dataset.id||uid(), title:t, cur:0,
+                goal:Math.max(1,parseInt(r.querySelector('.g').value,10)||10),
+                unit:(r.querySelector('.u').value.trim()||'次'), xp:15, attr:'体魄' });
+  });
+
+  // 保留旧存档里的等级/记录，只替换任务与名字
+  var next=S?JSON.parse(JSON.stringify(S)):{};
+  if(!next.hunter) next.hunter={name:name,level:1,xp:0,hp:100,maxHp:100,streak:0,best:0,
+    attrs:{'学识':0,'体魄':0,'意志':0,'技艺':0,'社交':0}};
+  next.hunter.name=name;
+  if(!next.v) next.v=1;
+  if(!next.born) next.born=dk();
+  if(!next.done) next.done={};
+  if(!next.log) next.log=[];
+  if(!next.totals) next.totals={done:0,xp:0,missed:0,days:0};
+  if(!next.settings) next.settings={sound:true};
+  if(next.lastSettle===undefined) next.lastSettle=dk();
+  if(next.penaltyUntil===undefined) next.penaltyUntil='';
+  if(next.bonusDay===undefined) next.bonusDay='';
+  if(next.streakDay===undefined) next.streakDay='';
+  if(next.contract===undefined) next.contract=null;
+  next.main = mt?[{ id:(next.main&&next.main[0]&&next.main[0].id)||uid(), title:mt, desc:'',
+                    deadline:md, ms:(next.main&&next.main[0]&&next.main[0].ms)||[] }]:[];
+  // 同名的旧任务沿用旧 id，今天的打卡不会白点
+  var oldByTitle={};
+  ((S&&S.daily)||[]).forEach(function(t){ oldByTitle[t.title]=t.id; });
+  daily.forEach(function(t){ if(!t.id||t.id.length>12) t.id=oldByTitle[t.title]||uid();
+    if(oldByTitle[t.title]) t.id=oldByTitle[t.title]; });
+  next.daily=daily;
+  next.side=side;
+  next.setup=true;
+
+  try{ localStorage.setItem(KEY,JSON.stringify(next)); }catch(e){}
+  finish(true);
+};
+
+/* ---------- 收尾：关掉自己，刷新卡片 ---------- */
+function finish(saved){
+  var api=(window.pywebview&&window.pywebview.api)||null;
+  if(api&&api.finish_setup){
+    api.finish_setup(saved?1:0);
+    return;
+  }
+  try{
+    if(window.opener&&!window.opener.closed){
+      window.opener.location.href='widget.html';
+      window.close();
+      return;
+    }
+  }catch(e){}
+  if(saved){ location.href='widget.html'; }
+  else { window.close(); }
+}
+
+/* 纸可以拖着走（pywebview 无边框窗口） */
+(function(){
+  var drag=false,lx=0,ly=0,ax=0,ay=0,raf=false;
+  function api(){ return (window.pywebview&&window.pywebview.api)||null; }
+  $('#head').addEventListener('mousedown',function(e){
+    if(!api()||!api().move_setup) return;
+    drag=true; lx=e.screenX; ly=e.screenY;
+  });
+  document.addEventListener('mousemove',function(e){
+    if(!drag) return;
+    ax+=e.screenX-lx; ay+=e.screenY-ly; lx=e.screenX; ly=e.screenY;
+    if(raf) return;
+    raf=true;
+    requestAnimationFrame(function(){
+      raf=false; var a=api(); if(!a) return;
+      var dx=ax,dy=ay; ax=0; ay=0;
+      if(dx||dy){ try{ a.move_setup(dx,dy); }catch(err){} }
+    });
+  });
+  document.addEventListener('mouseup',function(){ drag=false; ax=0; ay=0; });
+})();
+</script>
+</body>
+</html>

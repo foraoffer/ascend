@@ -153,7 +153,19 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opa
 .trow.done .cb{border-color:var(--cy);box-shadow:0 0 11px rgba(53,224,232,.5)}
 .trow.done .cb::after{transform:scale(1)}
 .trow .ttl{flex:1;font-size:13.4px;color:var(--tx);transition:.16s;line-height:1.4}
+.trow .ttl small.tmeta{display:block;font-size:10.5px;color:var(--tx3);margin-top:2px;letter-spacing:.03em}
 .trow.done .ttl{color:var(--tx3);text-decoration:line-through}
+.trow.done .ttl small.tmeta{text-decoration:none}
+.del.ed{font-size:12px}
+.offnote{padding:10px 13px 12px;font-size:11.5px;color:var(--tx3);line-height:1.7;
+  border-top:1px dashed rgba(53,224,232,.09);background:rgba(255,255,255,.015)}
+/* 周几选择 */
+.wchips{display:flex;gap:6px;flex-wrap:wrap}
+.wchip{width:38px;height:32px;border:1px solid rgba(53,224,232,.22);background:rgba(255,255,255,.03);
+  color:var(--tx2);font-family:inherit;font-size:13px;cursor:pointer;border-radius:2px;transition:.15s}
+.wchip:hover{border-color:rgba(53,224,232,.5);color:var(--tx)}
+.wchip.on{background:rgba(53,224,232,.18);border-color:var(--cy);color:#eafcff;
+  box-shadow:0 0 12px rgba(53,224,232,.28)}
 .tags{display:flex;gap:5px;flex:0 0 auto}
 .attr{font-size:10px;padding:1px 5px;border:1px solid rgba(167,139,250,.32);color:#c4b1fb;
   background:rgba(167,139,250,.08);border-radius:2px;white-space:nowrap}
@@ -374,6 +386,20 @@ function parseK(k){ var p=k.split('-').map(Number); return new Date(p[0],p[1]-1,
 function nextDay(k){ var d=parseK(k); d.setDate(d.getDate()+1); return dk(d); }
 function addDays(k,n){ var d=parseK(k); d.setDate(d.getDate()+n); return dk(d); }
 function diffDays(a,b){ return Math.round((parseK(b)-parseK(a))/86400000); }
+/* 周几：1=周一 … 7=周日（JS 的 0 是周日，这里换掉，避免到处写 +1） */
+var WD=['一','二','三','四','五','六','日'];
+function dowOf(k){ var n=parseK(k).getDay(); return n===0?7:n; }
+function dueOn(task,k){
+  if(task.date) return task.date===k;            // 一次性任务：只在指定那天出现
+  if(!task.days||!task.days.length) return true; // 没勾周几 = 每天
+  return task.days.indexOf(dowOf(k))>=0;
+}
+function dueList(k){ return S.daily.filter(function(t){ return dueOn(t,k); }); }
+function daysLabel(t){
+  if(t.date) return '仅 '+t.date.slice(5).replace('-','/');
+  if(!t.days||!t.days.length||t.days.length===7) return '每天';
+  return t.days.slice().sort(function(a,b){return a-b}).map(function(d){ return '周'+WD[d-1]; }).join(' ');
+}
 function uid(){ return Math.random().toString(36).slice(2,9); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -394,10 +420,10 @@ function defaultState(){
     side:[ { id:uid(), title:'健身 · 强健体魄', cur:0, goal:80, unit:'次', xp:15, attr:'体魄' },
            { id:uid(), title:'六级词汇', cur:0, goal:2000, unit:'词', xp:8, attr:'学识' },
            { id:uid(), title:'读完 12 本书', cur:0, goal:12, unit:'本', xp:40, attr:'意志' } ],
-    daily:[ { id:uid(), title:'完成今日作业 / 复习', xp:20, attr:'学识' },
-            { id:uid(), title:'运动 30 分钟', xp:20, attr:'体魄' },
-            { id:uid(), title:'背 50 个单词', xp:15, attr:'学识' },
-            { id:uid(), title:'睡前复盘 3 行', xp:10, attr:'意志' } ],
+    daily:[ { id:uid(), title:'完成今日作业 / 复习', xp:20, attr:'学识', days:[], time:'' },
+            { id:uid(), title:'去健身房练背', xp:25, attr:'体魄', days:[1,3,5], time:'19:00' },
+            { id:uid(), title:'背 50 个单词', xp:15, attr:'学识', days:[], time:'' },
+            { id:uid(), title:'睡前复盘 3 行', xp:10, attr:'意志', days:[], time:'23:00' } ],
     done:{}, log:[], lastSettle:today, bonusDay:'', streakDay:'',
     contract:null, penaltyUntil:'',
     settings:{ sound:true },
@@ -460,10 +486,10 @@ function settle(){
   if(!S.lastSettle){ S.lastSettle=today; return rep; }
   var d=nextDay(S.lastSettle), guard=0;
   while(d<today && guard++<90){
-    var total=S.daily.length;
+    var due=dueList(d), total=due.length;
     if(total>0){
       var row=S.done[d]||{}, c=0;
-      for(var k in row) if(row[k]) c++;
+      due.forEach(function(x){ if(row[x.id]) c++; });
       var ratio=c/total;
       if(ratio<0.6){
         S.totals.missed++;
@@ -501,17 +527,19 @@ function tickCd(){
   el.innerHTML=pad(h)+':'+pad(m)+':'+pad(s)+'<small>过点自动结算</small>';
 }
 function renderDayEnd(){
-  var t=dk(), row=S.done[t]||{}, c=0;
-  S.daily.forEach(function(x){ if(row[x.id]) c++; });
+  var t=dk(), row=S.done[t]||{}, c=0, due=dueList(t);
+  due.forEach(function(x){ if(row[x.id]) c++; });
   var st=$('#dstatus'); if(!st) return;
   if(!S.daily.length){ st.className='st warn';
     st.textContent='还没有每日任务。系统无法结算一份空清单。'; tickCd(); return; }
-  var all=c===S.daily.length;
+  if(!due.length){ st.className='st';
+    st.textContent='今天没有排程。休息也是计划的一部分。'; tickCd(); return; }
+  var all=c===due.length;
   if(all){
     st.className='st';
     st.textContent='今日已结算 · 全勤入档。剩下的时间归你自己。';
   }else{
-    var left=S.daily.length-c;
+    var left=due.length-c;
     st.className='st'+(left>=3?' warn':'');
     st.textContent='还差 '+left+' 项。到点未达标：HP −15，连击清零'+(inPenalty()?'，惩戒继续':'')+'。';
   }
@@ -525,8 +553,9 @@ function renderHeat(){
   var cells=[], full=0, counted=0, born=S.born||dk();
   for(var i=13;i>=0;i--){
     var d=addDays(dk(),-i), row=S.done[d]||{}, c=0;
-    S.daily.forEach(function(x){ if(row[x.id]) c++; });
-    var total=S.daily.length||1, r=c/total;
+    var due=dueList(d);
+    due.forEach(function(x){ if(row[x.id]) c++; });
+    var total=due.length||1, r=c/total;
     var state, tip;
     if(d<born){ state='none'; tip=d+' 系统未启用'; }
     else if(!S.done[d]){ state=(d<dk())?'zero':'none'; tip=(d<dk()?'未达标 ':'暂无记录 ')+d; if(d<dk()) counted++; }
@@ -541,9 +570,9 @@ function renderHeat(){
 }
 
 function todayRatio(){
-  var t=dk(), row=S.done[t]||{}, c=0;
-  S.daily.forEach(function(x){ if(row[x.id]) c++; });
-  return S.daily.length? c/S.daily.length : 0;
+  var t=dk(), row=S.done[t]||{}, due=dueList(t), c=0;
+  due.forEach(function(x){ if(row[x.id]) c++; });
+  return due.length? c/due.length : 0;
 }
 
 function renderHUD(){
@@ -574,9 +603,9 @@ function renderTicker(){
     var cls=nearLeft<=7?'warn':'';
     parts.push('<span class="'+cls+'">距「'+esc(near.title)+'」还剩 '+nearLeft+' 天</span>');
   }
-  var t2=dk(), row=S.done[t2]||{}, c=0;
-  S.daily.forEach(function(x){ if(row[x.id]) c++; });
-  parts.push('今日 '+c+'/'+S.daily.length+(c===S.daily.length&&S.daily.length?' · 全部达成':''));
+  var t2=dk(), row=S.done[t2]||{}, due=dueList(t2), c=0;
+  due.forEach(function(x){ if(row[x.id]) c++; });
+  parts.push('今日 '+c+'/'+due.length+(c===due.length&&due.length?' · 全部达成':''));
   if(inPenalty()){
     var left=diffDays(dk(),S.penaltyUntil);
     parts.push('<span class="warn">惩戒中：剩余 '+left+' 天，经验减半</span>');
@@ -612,19 +641,33 @@ function renderMain(){
 }
 
 function renderDaily(){
-  var t=dk(), row=S.done[t]||{}, c=0;
-  S.daily.forEach(function(x){ if(row[x.id]) c++; });
-  $('#dcount').textContent=c+'/'+S.daily.length;
-  if(!S.daily.length){ $('#dailies').innerHTML='<div class="empty">没有每日任务。<br>建议 3–5 条，每条 10–15 分钟能做完的粒度。</div>'; return; }
-  $('#dailies').innerHTML=S.daily.map(function(x){
+  var t=dk(), row=S.done[t]||{}, due=dueList(t), c=0;
+  due.forEach(function(x){ if(row[x.id]) c++; });
+  $('#dcount').textContent=c+'/'+due.length;
+  if(!S.daily.length){
+    $('#dailies').innerHTML='<div class="empty">没有每日任务。<br>建议 3–5 条，每条 10–15 分钟能做完的粒度。</div>';
+    return;
+  }
+  var html=due.map(function(x){
     var on=!!row[x.id];
+    var meta=[daysLabel(x),x.time].filter(Boolean).join(' · ');
     return '<div class="trow '+(on?'done':'')+'" onclick="toggleDaily(\''+x.id+'\')">'
       +'<div class="cb"></div>'
-      +'<div class="ttl">'+esc(x.title)+'</div>'
+      +'<div class="ttl">'+esc(x.title)+'<small class="tmeta">'+meta+'</small></div>'
       +'<div class="tags"><span class="attr">'+x.attr+'</span><span class="xp">+'+x.xp+'</span></div>'
+      +'<button class="del ed" title="编辑排程" onclick="event.stopPropagation();dailyModal(\''+x.id+'\')">✎</button>'
       +'<button class="del" title="删除" onclick="event.stopPropagation();delDaily(\''+x.id+'\')">×</button>'
       +'</div>';
   }).join('');
+  if(!due.length){
+    html='<div class="empty">今天没有排到任务。<br>点「+ 任务」，或者给已有任务勾上今天。</div>';
+  }
+  var off=S.daily.filter(function(x){ return !dueOn(x,t); });
+  if(off.length){
+    html+='<div class="offnote">今天不用：'+off.map(function(x){
+      return esc(x.title)+'（'+daysLabel(x)+'）'; }).join('、')+'</div>';
+  }
+  $('#dailies').innerHTML=html;
 }
 
 function renderSide(){
@@ -715,10 +758,10 @@ function toggleDaily(id){
     S.hunter.attrs[task.attr]=(S.hunter.attrs[task.attr]||0)+1;
     sysLog('任务完成：'+task.title+'（+'+task.xp+' EXP · '+task.attr+'+1）','ok');
     gainXP(task.xp);
-    // 全部完成 → 额外奖励 + HP 回复 + 连击
-    var row=S.done[t], c=0;
-    S.daily.forEach(function(x){ if(row[x.id]) c++; });
-    if(c===S.daily.length && S.daily.length>0 && S.bonusDay!==t){
+    // 全部完成 → 额外奖励 + HP 回复 + 连击（只算今天「该做」的那些）
+    var row=S.done[t], due=dueList(t), c=0;
+    due.forEach(function(x){ if(row[x.id]) c++; });
+    if(c===due.length && due.length>0 && S.bonusDay!==t){
       S.bonusDay=t;
       var bonus=30+Math.min(S.hunter.streak,20)*2;
       gainXP(bonus);
@@ -728,7 +771,7 @@ function toggleDaily(id){
       sysLog('今日全勤。额外奖励 +'+bonus+' EXP，HP +6，连击 '+S.hunter.streak+'。','up');
       toast('全勤达成  +'+bonus+' EXP · 连击 '+S.hunter.streak,'up');
       beep(660,0.1,0.05); beep(990,0.14,0.16);
-      if(inPenalty() && c===S.daily.length){
+      if(inPenalty()){
         S.penaltyUntil='';
         sysLog('赎罪任务完成，惩戒解除。','up');
         toast('惩戒解除','up');
@@ -747,15 +790,51 @@ function delDaily(id){
   });
 }
 
-function addDaily(){
-  formModal('新建每日任务',[
-    {k:'title',label:'任务名称',ph:'例如：写完高数作业第 3 章'},
-    {k:'xp',label:'完成奖励 EXP',type:'number',v:'15'},
-    {k:'attr',label:'关联属性',type:'select',opts:ATTRS,v:'学识'}
-  ],function(v){
-    S.daily.push({id:uid(),title:v.title,xp:Math.max(1,v.xp||10),attr:v.attr});
-    sysLog('新增每日任务：'+v.title,'sys'); render();
-  });
+function addDaily(){ dailyModal(); }
+
+/* 每日任务编辑：周几 + 时间，这是「周一二三健身」能自动出现的机制 */
+function dailyModal(id){
+  var t=null;
+  if(id) S.daily.forEach(function(x){ if(x.id===id) t=x; });
+  var cur=t||{title:'',xp:15,attr:'学识',days:[],time:''};
+  var chips=[1,2,3,4,5,6,7].map(function(d){
+    return '<button type="button" class="wchip'+((cur.days||[]).indexOf(d)>=0?' on':'')+'" data-d="'+d+'">'+WD[d-1]+'</button>';
+  }).join('');
+  openModal('<h3>'+(t?'编辑每日任务':'新建每日任务')+'</h3>'
+    +'<div class="sub">不勾任何星期 = 每天都有。勾了就只在那些天出现，其余日子既不计入完成率，也不会扣血。</div>'
+    +'<label class="fld"><span>任务名称</span><input id="f_title" value="'+esc(cur.title)+'" placeholder="例如：去健身房练背"></label>'
+    +'<label class="fld"><span>重复 · 周几</span><div class="wchips" id="wchips">'+chips+'</div></label>'
+    +'<div style="display:flex;gap:10px">'
+    +'<label class="fld" style="flex:1"><span>时间（可留空）</span><input id="f_time" type="time" value="'+(cur.time||'')+'"></label>'
+    +'<label class="fld" style="flex:1"><span>奖励 EXP</span><input id="f_xp" type="number" value="'+cur.xp+'"></label>'
+    +'</div>'
+    +'<label class="fld"><span>属性</span><select id="f_attr">'
+    +ATTRS.map(function(a){ return '<option '+(a===cur.attr?'selected':'')+'>'+a+'</option>'; }).join('')
+    +'</select></label>'
+    +'<div class="mfoot"><button class="btn ghost" onclick="closeModal()">取消</button>'
+    +'<button class="btn" id="mok">'+(t?'保存':'添加')+'</button></div>');
+  $('#wchips').onclick=function(e){
+    var b=e.target.closest('.wchip'); if(b) b.classList.toggle('on');
+  };
+  $('#mok').onclick=function(){
+    var title=$('#f_title').value.trim();
+    if(!title){ shake(); return; }
+    var days=[];
+    [].forEach.call(document.querySelectorAll('#wchips .wchip'),function(b){
+      if(b.classList.contains('on')) days.push(parseInt(b.dataset.d,10));
+    });
+    var xp=parseInt($('#f_xp').value,10)||10;
+    var time=$('#f_time').value||'';
+    var attr=$('#f_attr').value;
+    if(t){
+      t.title=title; t.xp=xp; t.days=days; t.time=time; t.attr=attr;
+      sysLog('修改排程：'+title+'（'+daysLabel(t)+'）','sys');
+    }else{
+      S.daily.push({id:uid(),title:title,xp:xp,attr:attr,days:days,time:time});
+      sysLog('新增每日任务：'+title+'（'+(days.length?daysLabel({days:days}):'每天')+'）','sys');
+    }
+    closeModal(); render();
+  };
 }
 
 function bumpSide(id){
@@ -880,14 +959,36 @@ function contractForm(){
 function showData(){
   openModal('<h3>数据</h3><div class="sub">全部数据存在本机，不上传任何服务器。换电脑就用导出/导入。</div>'
     +'<div style="display:grid;gap:8px">'
+    +'<button class="btn" onclick="openWidget()">打开桌面卡片</button>'
+    +'<button class="btn amber" onclick="openSetup()">重新填写任务纸（设置）</button>'
     +'<button class="btn" onclick="exportData()">导出 JSON 存档</button>'
     +'<button class="btn ghost" onclick="importData()">导入 JSON 存档</button>'
-    +'<button class="btn amber" onclick="shareCard()">生成本期战绩卡（PNG）</button>'
+    +'<button class="btn ghost" onclick="shareCard()">生成本期战绩卡（PNG）</button>'
     +'<button class="btn ghost" onclick="toggleSound()">音效：'+(S.settings.sound?'开':'关')+'</button>'
     +'<button class="btn red" onclick="resetAll()">清空全部数据并重来</button>'
     +'</div>'
     +(storageOK?'':'<div class="sub" style="color:#ff8d99;margin-top:12px">⚠ 当前是 file:// 直接打开，浏览器可能禁止写入本地存储。请用 system.py 启动，进度才不会丢。</div>')
     +'<div class="mfoot"><button class="btn ghost" onclick="closeModal()">关闭</button></div>');
+}
+
+/* 打开桌面小卡片 / 重新填任务纸 */
+function openWidget(){
+  closeModal();
+  try{
+    if(window.pywebview&&window.pywebview.api&&window.pywebview.api.open_widget){
+      window.pywebview.api.open_widget(); return;
+    }
+  }catch(e){}
+  window.open('widget.html','ascend_widget','width=300,height=250,menubar=no,toolbar=no');
+}
+function openSetup(){
+  closeModal();
+  try{
+    if(window.pywebview&&window.pywebview.api&&window.pywebview.api.open_setup){
+      window.pywebview.api.open_setup(); return;
+    }
+  }catch(e){}
+  window.open('setup.html','ascend_setup','width=600,height=790,menubar=no,toolbar=no');
 }
 
 function exportData(){

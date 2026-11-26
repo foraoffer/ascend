@@ -2,15 +2,21 @@
 __pycache__/
 *.py[cod]
 
-# pywebview / Edge --app 的独立配置目录
+# 运行时产物：窗口位置、WebView2 存储、Edge --app 的独立配置目录
+.window.json
+.webview/
 .appprofile/
 
 # 测试与临时产物
-_t*.html
-_d*.html
-_c.js
+_*.html
+_*.js
 _*.json
+_*.log
 s_*.png
+w1.png
+w2.png
+setup.png
+live_*.png
 
 # 系统垃圾
 .DS_Store
