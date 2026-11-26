@@ -359,7 +359,8 @@ def main():
             )
         if mode == "setup":
             api.open_setup()
-        print("  → pywebview：%s" % ("透明 · 无边框 · 置顶 · 隐藏任务栏" if mode == "widget" else "普通窗口"))
+        print("  → pywebview：%s" % ("透明 · 无边框 · 置顶 · 隐藏任务栏"
+                                    if mode in ("widget", "both") else "普通窗口"))
         icon = ROOT / "assets" / "ascend.ico"
         opts = dict(private_mode=False, storage_path=str(ROOT / ".webview"))
         if icon.exists() and os.name == "nt":

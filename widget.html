@@ -563,14 +563,37 @@ function openConsole(){
 })();
 
 /* ---------- 与控制台同步 ---------- */
-function reload(){
-  S=readS();
-  if(!S){ S=defaultState(); writeS(); }
-  if(!S.daily) S.daily=[];
-  if(!S.done) S.done={};
-  if(!S.log) S.log=[];
+/* 存档可能是旧版本、别人导出的、或者手改坏了的 —— 缺什么都补上，别让卡片白屏 */
+function normalize(){
+  if(!S||typeof S!=='object'||Array.isArray(S)) S=defaultState();
+  if(!S.hunter||typeof S.hunter!=='object') S.hunter=defaultState().hunter;
+  var h=S.hunter;
+  h.name=h.name||'未命名';
+  h.level=Math.max(1,parseInt(h.level,10)||1);
+  h.xp=Math.max(0,parseInt(h.xp,10)||0);
+  h.maxHp=Math.max(1,parseInt(h.maxHp,10)||100);
+  h.hp=Math.min(h.maxHp,Math.max(0,parseInt(h.hp,10)));
+  if(isNaN(h.hp)) h.hp=h.maxHp;
+  h.streak=Math.max(0,parseInt(h.streak,10)||0);
+  h.best=Math.max(h.streak,parseInt(h.best,10)||0);
+  if(!h.attrs||typeof h.attrs!=='object') h.attrs={'学识':0,'体魄':0,'意志':0,'技艺':0,'社交':0};
+  ['daily','side','main'].forEach(function(k){ if(!Array.isArray(S[k])) S[k]=[]; });
+  S.daily=S.daily.filter(function(t){ return t&&t.title; });
+  S.daily.forEach(function(t){ if(!t.id) t.id=uid(); if(!t.xp) t.xp=15; if(!t.attr) t.attr='学识'; });
+  if(!S.done||typeof S.done!=='object') S.done={};
+  if(!Array.isArray(S.log)) S.log=[];
   if(!S.settings) S.settings={sound:true};
-  if(!S.totals) S.totals={done:0,xp:0,missed:0,days:0};
+  if(!S.totals||typeof S.totals!=='object') S.totals={done:0,xp:0,missed:0,days:0};
+  if(!S.lastSettle) S.lastSettle=dk();
+  if(S.penaltyUntil===undefined) S.penaltyUntil='';
+  if(S.bonusDay===undefined) S.bonusDay='';
+  if(S.streakDay===undefined) S.streakDay='';
+}
+function reload(){
+  try{ S=readS(); }catch(e){ S=null; }
+  var fresh=!S;
+  normalize();
+  if(fresh) writeS();
   render();
 }
 var _day=dk();

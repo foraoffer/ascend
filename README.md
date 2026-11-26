@@ -230,18 +230,38 @@ python tools/autostart.py --remove   # 卸
 
 HP 是给游戏用的。人是活的。
 
-## 自动化部署时绕不过去的三件事
+## 如果你让 AI 帮你装：它能做到哪一步
 
-如果你也打算让 AI 帮你把这套东西装到桌面上，它会在这三处停下——不是代码问题，是系统权限：
+这个项目是在 AI 协作下从零写出来的，所以边界很清楚——**代码部分全自动，系统权限部分必须你按一下手**。
 
-**1. 建不了真正的 `.lnk` 快捷方式。**
-Windows 建快捷方式必须调 `WScript.Shell` COM 组件（PowerShell 的 `New-Object -ComObject WScript.Shell`、VBScript 的 `CreateShortcut` 都是它）。沙箱策略通常会拦掉 COM 实例化，所以自动化只能给你一个 `.cmd`。带图标的正式快捷方式，得你自己右键「发送到 → 桌面快捷方式」，10 秒的事。
+| 事项 | 结果 | 原因 | 你自己补一下 |
+|---|---|---|---|
+| 写代码、跑通、截图验证 | ✅ | 都在项目目录里 | 不用管 |
+| 启动卡片给你看效果 | ✅（当次会话内） | 进程能起来 | 不用管 |
+| 建带图标的 `.lnk` 快捷方式 | ❌ | Windows 建快捷方式必须走 `WScript.Shell` COM 组件，沙箱拦掉 COM 实例化 | 右键 `launch.cmd` → 发送到 → 桌面快捷方式，再「更改图标」选 `assets\ascend.ico`（10 秒） |
+| 写注册表 / 做开机自启 | ❌ | `HKCU\...\Run` 属于系统级写入，被拒 | `python tools/autostart.py`，往「启动」文件夹放个文件，等价且可逆 |
+| 让卡片永久留在桌面 | ❌ | 自动化起的进程会随会话被回收 | 双击桌面那个 `ascend-widget.cmd`，之后它归你管 |
+| 推送 GitHub | ❌ | 本机没有 `gh`，也没有你的账号凭据 | 见下面三条命令 |
+| 打包成单文件 exe | ❌ | 需要 PyInstaller + 签名证书 | 路线图 v0.5，或者 `pip install pyinstaller` 自己打 |
 
-**2. 进程活不过会话。**
-自动化启动的进程会跟着会话一起被回收。也就是说，屏幕上出现的卡片当场有效，但它不是"装好就永久在"——真正的启动权在你手上，双击那个 `.cmd` 才算数。
+### 传到 GitHub（三条命令）
 
-**3. 不能代写注册表 / 开机启动项。**
-`HKCU\...\Run` 之类的写入属于系统级操作，会被拒。所以开机自启做成了 `tools/autostart.py`：复制一个文件到「启动」文件夹，等价效果，但可逆、无副作用，你自己跑一次就行。
+仓库已经初始化好、四次提交都在本地，只差一个远端：
+
+```bash
+# 先在 github.com 上新建一个空仓库 ascend（不要勾 README/.gitignore）
+git remote add origin https://github.com/<你的用户名>/ascend.git
+git branch -M main
+git push -u origin main
+```
+
+`.webview/`、`.window.json`、`.appprofile/` 都已在 `.gitignore` 里——那是你的存档和窗口位置，不该进版本库。
+
+### 你只需要做三步
+
+1. **双击**桌面上的 `ascend-widget.cmd`（已验证可用），第一次会先弹那张任务纸
+2. 填完点「设置完成」，卡片立刻变成你写的内容
+3. 想要正式快捷方式/开机自启，按上面表格右列补一下
 
 这三件事都不影响项目本身能用，只影响"能不能全自动装好"。
 
