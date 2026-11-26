@@ -91,6 +91,16 @@ body{
 /* 粉末画布 */
 #fx{position:absolute;inset:0;pointer-events:none;z-index:9;
   filter:drop-shadow(0 1px 1px rgba(70,52,34,.55))}
+/* ---------- 右键菜单 ---------- */
+.cmenu{position:absolute;z-index:20;min-width:108px;padding:4px;border-radius:8px;
+  background:rgba(250,246,238,.985);border:1px solid rgba(150,127,99,.45);
+  box-shadow:0 10px 24px rgba(70,52,34,.3),inset 0 1px 0 rgba(255,255,255,.9);
+  display:none;font-size:10.5px;color:#4b4135}
+.cmenu.on{display:block}
+.cmenu .ci{padding:5px 8px;border-radius:5px;cursor:pointer;white-space:nowrap;letter-spacing:.02em}
+.cmenu .ci:hover{background:rgba(190,124,88,.16);color:#8a4f2c}
+.cmenu .ci.dis{color:#c3b6a3;pointer-events:none}
+.cmenu .sep{height:1px;margin:3px 4px;background:rgba(160,135,105,.3)}
 </style>
 </head>
 <body>
@@ -119,6 +129,13 @@ body{
     </div>
   </div>
   <canvas id="fx"></canvas>
+  <div class="cmenu" id="cmenu">
+    <div class="ci" data-a="setup">重新填写任务纸</div>
+    <div class="ci" data-a="console">打开控制台</div>
+    <div class="ci" id="cUndo" data-a="undo">撤销上一项完成</div>
+    <div class="sep"></div>
+    <div class="ci" data-a="quit">退出</div>
+  </div>
 </div>
 <script>
 /* ============================================================
@@ -367,12 +384,18 @@ function render(){
 }
 
 /* ---------- 完成一个任务 ---------- */
+var lastSnap=null;   /* 上一笔完成的快照，供右键「撤销」精确回滚 */
 function complete(id,rowEl){
   var t=dk(), task=null;
   S.daily.forEach(function(x){ if(x.id===id) task=x; });
   if(!task) return;
   S.done[t]=S.done[t]||{};
   if(S.done[t][id]) return;
+  /* 先存档再动手，撤销时整块还原，等级/连击/HP 都不会漂移 */
+  lastSnap={day:t,id:id,title:task.title,before:JSON.stringify({
+    hunter:S.hunter, totals:S.totals, done:S.done,
+    log:(S.log||[]).slice(0,40), bonusDay:S.bonusDay, streakDay:S.streakDay
+  })};
   S.done[t][id]=true;
   S.totals.done++;
   S.hunter.attrs[task.attr]=(S.hunter.attrs[task.attr]||0)+1;
@@ -424,6 +447,63 @@ $('#btnAdd').onclick=function(){
 };
 $('#btnCfg').onclick=openConsole;
 $('#btnEdit').onclick=openSetup;
+
+/* ---------- 右键菜单：这张卡无边框又不进任务栏，必须留一个出口 ---------- */
+var menu=$('#cmenu');
+function showMenu(x,y){
+  menu.classList.add('on');
+  var card=$('#card');
+  var w=menu.offsetWidth, h=menu.offsetHeight;
+  var nx=Math.min(x, card.clientWidth-w-5), ny=Math.min(y, card.clientHeight-h-5);
+  menu.style.left=Math.max(5,nx)+'px';
+  menu.style.top=Math.max(5,ny)+'px';
+  $('#cUndo').classList.toggle('dis', !lastSnap);
+}
+function hideMenu(){ menu.classList.remove('on'); }
+$('#card').addEventListener('contextmenu',function(e){
+  e.preventDefault();
+  var r=$('#card').getBoundingClientRect();
+  showMenu(e.clientX-r.left, e.clientY-r.top);
+});
+document.addEventListener('mousedown',function(e){
+  if(menu.classList.contains('on') && !menu.contains(e.target)) hideMenu();
+},true);
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') hideMenu(); });
+menu.addEventListener('click',function(e){
+  var it=e.target.closest('.ci');
+  if(!it || it.classList.contains('dis')) return;
+  var a=it.dataset.a;
+  hideMenu();
+  if(a==='setup') openSetup();
+  else if(a==='console') openConsole();
+  else if(a==='undo') undoLast();
+  else if(a==='quit') quitApp();
+});
+
+/* 点错了方框：整块还原到打卡之前 */
+function undoLast(){
+  if(!lastSnap) return;
+  var b=JSON.parse(lastSnap.before);
+  S.hunter=b.hunter; S.totals=b.totals; S.done=b.done;
+  S.log=b.log; S.bonusDay=b.bonusDay; S.streakDay=b.streakDay;
+  var d=lastSnap.day;
+  if(!S.done[d]) S.done[d]={};
+  delete S.done[d][lastSnap.id];
+  var name=lastSnap.title;
+  lastSnap=null;
+  sysLog('已撤销完成：'+name,'sys');
+  writeS(); render();
+  beep(520,0.07,0,0.05);
+}
+
+function quitApp(){
+  try{
+    if(window.pywebview && window.pywebview.api && window.pywebview.api.quit){
+      window.pywebview.api.quit(); return;
+    }
+  }catch(e){}
+  window.close();
+}
 
 /* 打开设置纸：填完它，卡片立刻同步 */
 function openSetup(){
@@ -493,12 +573,19 @@ function reload(){
   if(!S.totals) S.totals={done:0,xp:0,missed:0,days:0};
   render();
 }
-window.addEventListener('storage',function(e){ if(e.key===KEY) reload(); });
+var _day=dk();
+window.addEventListener('storage',function(e){ if(e.key===KEY){ reload(); lastSnap=null; } });
 document.addEventListener('visibilitychange',function(){ if(!document.hidden) reload(); });
 setInterval(function(){
+  /* 跨零点：卡片可能一开一整夜，不换日的话第二天还挂着昨天的清单 */
+  if(dk()!==_day){
+    _day=dk(); lastSnap=null;
+    reload(); settle(); writeS(); reload();
+    return;
+  }
   var cur=null;
   try{ cur=localStorage.getItem(KEY); }catch(e){ return; }
-  if(cur && cur!==JSON.stringify(S)) reload();
+  if(cur && cur!==JSON.stringify(S)){ reload(); lastSnap=null; }
 }, 4000);
 
 /* ---------- 启动 ---------- */

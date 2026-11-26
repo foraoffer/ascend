@@ -11,6 +11,7 @@
 
 用法：
     python system.py              桌面卡片（默认）
+    python system.py --setup      只打开那张任务纸
     python system.py --console    控制台（管理任务、签契约）
     python system.py --both       两个一起开
 
@@ -29,6 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 WIDGET = (302, 263)          # 请求尺寸；pywebview 会扣掉 15×37 的边框，实际客户区约 286×226
+SETUP = (595, 797)           # 同上补偿，客户区约 580×760
 CONSOLE = (1200, 880)
 STATE_FILE = ROOT / ".window.json"
 
@@ -44,6 +46,17 @@ def pick_port(start=8712):
             except OSError:
                 continue
     raise RuntimeError("找不到可用端口")
+
+
+def probe_running(port=8712):
+    """8712 上是不是已经跑着本程序——双击两次不该冒出两张卡片。"""
+    try:
+        import urllib.request
+
+        with urllib.request.urlopen("http://127.0.0.1:%d/widget.html" % port, timeout=0.8) as r:
+            return "任务日志" in r.read(4096).decode("utf-8", "ignore")
+    except Exception:
+        return False
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -97,7 +110,7 @@ class Api:
                 self._setup = None
         self._setup = webview.create_window(
             "任务日志 · 设置", self._base_url + "setup.html",
-            width=580, height=760, min_size=(500, 600),
+            width=SETUP[0], height=SETUP[1], min_size=(500, 620),
             frameless=True, transparent=True, on_top=True,
             background_color="#f3ecde", js_api=self,
         )
@@ -271,12 +284,12 @@ def find_chromium():
     return None
 
 
-def run_browser(url, mode):
+def run_browser(url, page, size):
     exe = find_chromium()
     if not exe:
         import webbrowser
 
-        webbrowser.open(url + ("widget.html" if mode == "widget" else "index.html"))
+        webbrowser.open(url + page)
         print("\n  已用默认浏览器打开，关闭本窗口即退出（Ctrl+C）")
         try:
             while True:
@@ -288,8 +301,6 @@ def run_browser(url, mode):
 
     prof = ROOT / ".appprofile"
     prof.mkdir(exist_ok=True)
-    size = WIDGET if mode == "widget" else CONSOLE
-    page = "widget.html" if mode == "widget" else "index.html"
     cmd = [
         exe,
         "--app=%s%s" % (url, page),
@@ -310,16 +321,24 @@ def main():
         mode = "console"
     elif "--both" in args:
         mode = "both"
+    elif "--setup" in args:
+        mode = "setup"
 
     for f in ("widget.html", "index.html"):
         if not (ROOT / f).exists():
             sys.exit("找不到 %s，请确认文件和 system.py 在同一目录。" % f)
 
+    # 已经有一份在跑就别再开一张——两张卡片共用存档，会互相打架
+    if mode in ("widget", "both", "setup") and probe_running():
+        print("  桌上已经有一份任务日志在跑着了（端口 8712）。")
+        print("  要关掉它：在卡片上按右键 → 退出。")
+        return
+
     port = pick_port()
     url = "http://127.0.0.1:%d/" % port
     httpd = serve(port)
 
-    label = {"widget": "桌面卡片", "console": "控制台", "both": "卡片 + 控制台"}[mode]
+    label = {"widget": "桌面卡片", "console": "控制台", "both": "卡片 + 控制台", "setup": "任务纸"}[mode]
     print("=" * 56)
     print("  登阶 · ASCEND   |   %s" % label)
     print("  %s" % url)
@@ -338,6 +357,8 @@ def main():
                 width=CONSOLE[0], height=CONSOLE[1], min_size=(900, 620),
                 background_color="#04070A", js_api=api,
             )
+        if mode == "setup":
+            api.open_setup()
         print("  → pywebview：%s" % ("透明 · 无边框 · 置顶 · 隐藏任务栏" if mode == "widget" else "普通窗口"))
         icon = ROOT / "assets" / "ascend.ico"
         opts = dict(private_mode=False, storage_path=str(ROOT / ".webview"))
@@ -354,7 +375,12 @@ def main():
         print("  → pywebview 启动失败：%s" % exc)
 
     if not started:
-        run_browser(url, "widget" if mode in ("widget", "both") else "console")
+        if mode == "console":
+            run_browser(url, "index.html", CONSOLE)
+        elif mode == "setup":
+            run_browser(url, "setup.html", SETUP)
+        else:
+            run_browser(url, "widget.html", WIDGET)
 
     if api._widget is not None:
         try:

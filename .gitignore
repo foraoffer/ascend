@@ -12,6 +12,7 @@ __pycache__/
 /_*.js
 /_*.json
 /_*.log
+/_*.png
 /s_*.png
 /setup.png
 /w1.png
