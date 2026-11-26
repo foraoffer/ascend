@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# pywebview / Edge --app 的独立配置目录
+.appprofile/
+
+# 测试与临时产物
+_t*.html
+_d*.html
+_c.js
+_*.json
+s_*.png
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
