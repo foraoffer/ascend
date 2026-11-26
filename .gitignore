@@ -7,16 +7,16 @@ __pycache__/
 .webview/
 .appprofile/
 
-# 测试与临时产物
-_*.html
-_*.js
-_*.json
-_*.log
-s_*.png
-w1.png
-w2.png
-setup.png
-live_*.png
+# 测试与临时产物（只忽略仓库根目录，别误伤 docs/ 里的截图）
+/_*.html
+/_*.js
+/_*.json
+/_*.log
+/s_*.png
+/setup.png
+/w1.png
+/w2.png
+/live_*.png
 
 # 系统垃圾
 .DS_Store
