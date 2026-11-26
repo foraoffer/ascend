@@ -130,6 +130,7 @@ call "<仓库路径>\launch.cmd"
 
 ```bash
 python tools/autostart.py            # 装：往「启动」文件夹放一个 .cmd
+python tools/autostart.py --status   # 看现在开没开
 python tools/autostart.py --remove   # 卸
 ```
 
