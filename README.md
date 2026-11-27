@@ -130,6 +130,7 @@ ascend/
 ├── tools/
 │   ├── pick_python.py   在 PATH 里挑一个装了 pywebview 的解释器
 │   ├── autostart.py     开机自启开关（命令行版，卡片里也有图形开关）
+│   ├── github_push.py   用 GitHub API 发布本仓库（网络里 github.com 不通时的备用手段）
 │   └── make_icon.py     重新生成 assets/ 下的图标
 ├── docs/                README 用到的截图
 ├── CHANGELOG.md         版本改动记录
