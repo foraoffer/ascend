@@ -124,6 +124,7 @@ ascend/
 ├── index.html           控制台：主线 / 支线 / 每日 / 属性 / 契约 / 结算 / 导出
 ├── system.py            启动器：本地静态服务 + pywebview 窗口 + 原生 API
 ├── launch.cmd           Windows 双击入口（自动挑装了 pywebview 的 python）
+├── publish.cmd          双击把整个仓库推到你自己的 GitHub（保留提交历史）
 ├── assets/
 │   ├── ascend.ico       透明背景图标（给快捷方式用）
 │   └── ascend.png       同一套图形的 PNG
