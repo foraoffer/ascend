@@ -1,0 +1,14 @@
+# 换行符与二进制：避免 Windows 上改一行就整个文件变红
+* text=auto eol=lf
+
+# 批处理必须是 CRLF，否则个别 cmd 解析器会读坏标签
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 资源文件不要做文本处理
+*.png binary
+*.ico binary
+*.jpg binary
+
+# 截图不参与语言统计
+docs/* linguist-documentation

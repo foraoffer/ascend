@@ -2,6 +2,8 @@
 
 > 把「系统流」从段子，变成一张会跟你算账的结算表。
 
+`v0.1.0` · MIT · 零依赖 · 完全本地 · 不联网不注册
+
 一个常驻桌面的**个人系统面板**。主线是你真正想要的长期目标（保研、考研上岸、拿到 offer），支线是维持状态的东西（健身、词汇、读书），每日任务是今天必须干掉的小事。
 
 它不提醒你，也不哄你。它只做两件事：**发奖励**，和**在你没做到的时候，把账算清楚**。
@@ -110,6 +112,32 @@ pip install pywebview
 ```
 
 **系统要求**：Python 3.8+，Windows 10/11（WebView2 自带）。macOS / Linux 可跑，但透明窗口表现各异。
+
+---
+
+## 仓库结构
+
+```
+ascend/
+├── widget.html          桌面卡片（286×226，透明置顶，粒子动画都在这里）
+├── setup.html           设置纸：第一次运行先填，填完卡片立刻同步
+├── index.html           控制台：主线 / 支线 / 每日 / 属性 / 契约 / 结算 / 导出
+├── system.py            启动器：本地静态服务 + pywebview 窗口 + 原生 API
+├── launch.cmd           Windows 双击入口（自动挑装了 pywebview 的 python）
+├── assets/
+│   ├── ascend.ico       透明背景图标（给快捷方式用）
+│   └── ascend.png       同一套图形的 PNG
+├── tools/
+│   ├── pick_python.py   在 PATH 里挑一个装了 pywebview 的解释器
+│   ├── autostart.py     开机自启开关（命令行版，卡片里也有图形开关）
+│   └── make_icon.py     重新生成 assets/ 下的图标
+├── docs/                README 用到的截图
+├── CHANGELOG.md         版本改动记录
+├── LICENSE              MIT
+└── .gitignore           .webview/、.appprofile/、.window.json 等运行时产物
+```
+
+没有 `package.json`、没有构建步骤、没有 `node_modules`。改完 HTML 刷新就是新版本。
 
 ---
 
@@ -313,4 +341,6 @@ git push -u origin main
 
 ## License
 
-MIT
+MIT —— 随便改、随便用、随便发，出问题自己担。
+
+改动记录见 [CHANGELOG.md](CHANGELOG.md)。
