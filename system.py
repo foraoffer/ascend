@@ -87,6 +87,52 @@ def save_pos(x, y):
         pass
 
 
+# ---------------------------------------------------------------- 开机自启
+# 不写注册表：往「启动」文件夹放一个 .cmd，与 tools/autostart.py 同一套做法。
+# 卡片右键菜单和控制台里的「开机自启」开关都走这两个函数。
+STARTUP_NAME = "ascend-widget.cmd"
+
+
+def _startup_file():
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        return None
+    return (Path(appdata) / "Microsoft" / "Windows" / "Start Menu"
+            / "Programs" / "Startup" / STARTUP_NAME)
+
+
+def autostart_on():
+    f = _startup_file()
+    try:
+        return bool(f and f.exists())
+    except OSError:
+        return False
+
+
+def apply_autostart(flag):
+    """开/关开机自启，返回操作后的真实状态。"""
+    f = _startup_file()
+    if f is None:
+        return False
+    try:
+        if flag:
+            launch = ROOT / "launch.cmd"
+            if not launch.exists():
+                return False
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(
+                "@echo off\r\n"
+                "rem 登阶 · 任务日志 开机自启，由 system.py 写入\r\n"
+                'call "%s"\r\n' % launch,
+                encoding="gbk", errors="replace",
+            )
+        elif f.exists():
+            f.unlink()
+    except OSError:
+        pass
+    return autostart_on()
+
+
 # ---------------------------------------------------------------- JS <-> Python
 class Api:
     """暴露给页面的原生能力：开控制台、拖动、调整大小。"""
@@ -220,6 +266,19 @@ class Api:
             except Exception:
                 pass
         return "bye"
+
+    # ---- 开机自启开关（卡片右键菜单 / 控制台「数据」面板都调它） ----
+    def autostart_state(self):
+        return "on" if autostart_on() else "off"
+
+    def set_autostart(self, flag=1):
+        try:
+            want = bool(int(flag))
+        except (TypeError, ValueError):
+            want = bool(flag)
+        apply_autostart(want)
+        now = autostart_on()
+        return {"ok": now == want, "state": "on" if now else "off"}
 
     def _make_widget(self):
         import webview

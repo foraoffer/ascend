@@ -965,7 +965,11 @@ function showData(){
     +'<button class="btn ghost" onclick="importData()">导入 JSON 存档</button>'
     +'<button class="btn ghost" onclick="shareCard()">生成本期战绩卡（PNG）</button>'
     +'<button class="btn ghost" onclick="toggleSound()">音效：'+(S.settings.sound?'开':'关')+'</button>'
+    +'<button class="btn ghost" onclick="toggleAuto()">开机自启：'+(autoOn===null?'—':(autoOn?'开':'关'))+'</button>'
     +'<button class="btn red" onclick="resetAll()">清空全部数据并重来</button>'
+    +'</div>'
+    +'<div style="display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">'
+    +'<button class="btn ghost" onclick="quitApp()">退出程序（关掉卡片和控制台）</button>'
     +'</div>'
     +(storageOK?'':'<div class="sub" style="color:#ff8d99;margin-top:12px">⚠ 当前是 file:// 直接打开，浏览器可能禁止写入本地存储。请用 system.py 启动，进度才不会丢。</div>')
     +'<div class="mfoot"><button class="btn ghost" onclick="closeModal()">关闭</button></div>');
@@ -1023,6 +1027,45 @@ function importData(){
 function toggleSound(){
   S.settings.sound=!S.settings.sound;
   writeStore(S); showData();
+}
+
+/* ---------- 开机自启开关 ----------
+   真正的开关在 system.py（往「启动」文件夹写/删一个 .cmd），控制台只负责调用它。
+   浏览器里没有 pywebview API，此时显示「—」，点了会提示需桌面模式。 */
+var autoOn=null;
+function autoApi(){ return (window.pywebview&&window.pywebview.api)||null; }
+function refreshAuto(){
+  var a=autoApi();
+  if(!a||!a.autostart_state){ autoOn=null; return; }
+  try{
+    var p=a.autostart_state();
+    if(p&&p.then){ p.then(function(s){ autoOn=(s==='on'); }).catch(function(){ autoOn=null; }); }
+    else{ autoOn=(p==='on'); }
+  }catch(e){ autoOn=null; }
+}
+function toggleAuto(){
+  var a=autoApi();
+  if(!a||!a.set_autostart){ toast('需桌面模式才能改开机自启','bad'); return; }
+  if(autoOn===null) refreshAuto();
+  var want=autoOn?0:1;
+  try{
+    var p=a.set_autostart(want);
+    if(p&&p.then){
+      p.then(function(r){
+        autoOn=!!(r&&r.state==='on');
+        toast(autoOn?'已开启开机自启':'已关闭开机自启', autoOn?'up':'');
+        showData();
+      });
+    }
+  }catch(e){ toast('操作失败','bad'); }
+}
+function quitApp(){
+  try{
+    if(window.pywebview&&window.pywebview.api&&window.pywebview.api.quit){
+      window.pywebview.api.quit(); return;
+    }
+  }catch(e){}
+  window.close();
 }
 
 function resetAll(){
@@ -1199,6 +1242,7 @@ function showSettle(rep){
 }
 
 boot();
+refreshAuto();
 </script>
 </body>
 </html>

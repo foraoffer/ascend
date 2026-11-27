@@ -77,6 +77,14 @@ body{
 .ft button{border:0;background:transparent;color:#a3927c;font-size:11px;line-height:1;
   width:16px;height:14px;cursor:pointer;border-radius:3px;padding:0;font-family:inherit}
 .ft button:hover{color:#8a5a3c;background:rgba(160,135,105,.16)}
+.ft button.arm{color:#b3452e;background:rgba(179,69,46,.16);border-radius:3px}
+/* 卡片内提示条 */
+.tip{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;
+  background:rgba(74,58,40,.93);color:#f7efe2;font-size:9.5px;padding:3px 9px;
+  border-radius:9px;letter-spacing:.05em;white-space:nowrap;pointer-events:none;
+  animation:tipin .16s ease-out}
+.tip.bad{background:rgba(150,52,38,.95)}
+@keyframes tipin{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translateX(-50%)}}
 /* 快速添加 */
 .qa{display:none;flex:0 0 auto;padding:0 9px 7px;gap:5px;align-items:center}
 .qa.on{display:flex}
@@ -126,6 +134,7 @@ body{
       <button id="btnAdd" title="快速添加">＋</button>
       <button id="btnEdit" title="重新填写任务纸">✎</button>
       <button id="btnCfg" title="打开控制台">⚙</button>
+      <button id="btnQuit" title="退出（点两次）">⏻</button>
     </div>
   </div>
   <canvas id="fx"></canvas>
@@ -133,6 +142,7 @@ body{
     <div class="ci" data-a="setup">重新填写任务纸</div>
     <div class="ci" data-a="console">打开控制台</div>
     <div class="ci" id="cUndo" data-a="undo">撤销上一项完成</div>
+    <div class="ci" id="cAuto" data-a="auto">开机自启：—</div>
     <div class="sep"></div>
     <div class="ci" data-a="quit">退出</div>
   </div>
@@ -448,6 +458,62 @@ $('#btnAdd').onclick=function(){
 $('#btnCfg').onclick=openConsole;
 $('#btnEdit').onclick=openSetup;
 
+/* ---------- 退出：底部按钮点两次才退，防误触 ---------- */
+var quitArm=0;
+$('#btnQuit').onclick=function(){
+  var b=this;
+  if(Date.now()-quitArm>2600){
+    quitArm=Date.now();
+    b.classList.add('arm');
+    tip('再点一次退出');
+    setTimeout(function(){ if(Date.now()-quitArm>=2500) b.classList.remove('arm'); },2700);
+    return;
+  }
+  quitApp();
+};
+
+/* ---------- 卡片内小提示 ---------- */
+function tip(msg,bad){
+  var old=$('#card .tip'); if(old) old.remove();
+  var d=document.createElement('div');
+  d.className='tip'+(bad?' bad':'');
+  d.textContent=msg;
+  $('#card').appendChild(d);
+  setTimeout(function(){ if(d.parentNode) d.remove(); },1700);
+}
+
+/* ---------- 开机自启开关：真正的开关在 system.py 里（写/删启动文件夹里的 .cmd） ---------- */
+function apiObj(){ return (window.pywebview&&window.pywebview.api)||null; }
+function paintAuto(on){
+  var it=$('#cAuto');
+  if(on===null){ it.textContent='开机自启：需桌面模式'; it.classList.add('dis'); }
+  else{ it.classList.remove('dis'); it.textContent='开机自启：'+(on?'开':'关'); }
+}
+function refreshAuto(){
+  var a=apiObj();
+  if(!a||!a.autostart_state){ paintAuto(null); return; }
+  try{
+    var p=a.autostart_state();
+    if(p&&p.then){ p.then(function(s){ paintAuto(s==='on'); }).catch(function(){ paintAuto(null); }); }
+    else{ paintAuto(p==='on'); }
+  }catch(e){ paintAuto(null); }
+}
+function toggleAuto(){
+  var a=apiObj(), it=$('#cAuto');
+  if(!a||!a.set_autostart){ tip('需桌面模式才能改',true); return; }
+  var cur=it.textContent.indexOf('：开')>=0;
+  try{
+    var p=a.set_autostart(cur?0:1);
+    if(p&&p.then){
+      p.then(function(r){
+        var on=!!(r&&r.state==='on');
+        paintAuto(on);
+        tip(on?'已开启开机自启':'已关闭开机自启', !(r&&r.ok));
+      });
+    }
+  }catch(e){ tip('操作失败',true); }
+}
+
 /* ---------- 右键菜单：这张卡无边框又不进任务栏，必须留一个出口 ---------- */
 var menu=$('#cmenu');
 function showMenu(x,y){
@@ -458,6 +524,7 @@ function showMenu(x,y){
   menu.style.left=Math.max(5,nx)+'px';
   menu.style.top=Math.max(5,ny)+'px';
   $('#cUndo').classList.toggle('dis', !lastSnap);
+  refreshAuto();
 }
 function hideMenu(){ menu.classList.remove('on'); }
 $('#card').addEventListener('contextmenu',function(e){
@@ -477,6 +544,7 @@ menu.addEventListener('click',function(e){
   if(a==='setup') openSetup();
   else if(a==='console') openConsole();
   else if(a==='undo') undoLast();
+  else if(a==='auto') toggleAuto();
   else if(a==='quit') quitApp();
 });
 
